@@ -1,0 +1,33 @@
+export const PLATFORM_SLUGS = {
+  STEAM: 'steam',
+  EPIC: 'epic',
+} as const;
+
+export const OWNERSHIP_TYPES = [
+  'purchased',
+  'free_giveaway',
+  'free_to_play',
+  'subscription',
+  'manual',
+  'unknown',
+] as const;
+
+export const PRICE_CACHE_TTL_MS = 1000 * 60 * 60 * 6; // 6 hours
+export const CURRENCY_CACHE_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
+export const METADATA_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+
+export const SUPPORTED_CURRENCIES = [
+  'USD',
+  'EUR',
+  'GBP',
+  'CAD',
+  'AUD',
+  'JPY',
+  'CHF',
+  'SEK',
+  'NOK',
+  'DKK',
+  'PLN',
+  'BRL',
+  'TND',
+] as const;

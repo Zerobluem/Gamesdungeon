@@ -1,0 +1,40 @@
+import { NextFunction, Request, Response } from 'express';
+import { ZodSchema } from 'zod';
+import { AppError } from '../utils/app-error.js';
+
+export function validateBody<T>(schema: ZodSchema<T>) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      next(
+        new AppError(400, 'VALIDATION_ERROR', 'Invalid request payload.', {
+          issues: parsed.error.issues.map((i) => ({
+            path: i.path.join('.'),
+            message: i.message,
+          })),
+        })
+      );
+      return;
+    }
+    req.body = parsed.data;
+    next();
+  };
+}
+
+export function validateQuery<T>(schema: ZodSchema<T>) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    const parsed = schema.safeParse(req.query);
+    if (!parsed.success) {
+      next(
+        new AppError(400, 'VALIDATION_ERROR', 'Invalid query parameters.', {
+          issues: parsed.error.issues.map((i) => ({
+            path: i.path.join('.'),
+            message: i.message,
+          })),
+        })
+      );
+      return;
+    }
+    next();
+  };
+}

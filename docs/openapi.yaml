@@ -1,0 +1,109 @@
+openapi: 3.0.3
+info:
+  title: GameVault REST API
+  version: 1.0.0
+  description: Cross-platform gaming collection management and intelligence API.
+servers:
+  - url: /api
+paths:
+  /health:
+    get:
+      summary: Health check and active database driver
+      responses:
+        '200':
+          description: Operational
+  /auth/register:
+    post:
+      summary: Register a new GameVault user
+      responses:
+        '201':
+          description: User created with JWT
+  /auth/login:
+    post:
+      summary: Authenticate user and issue JWT
+      responses:
+        '200':
+          description: Authenticated
+  /auth/me:
+    get:
+      summary: Get authenticated user profile
+      responses:
+        '200':
+          description: Profile returned
+  /auth/steam:
+    get:
+      summary: Generate Steam OpenID 2.0 authorization URL
+      responses:
+        '200':
+          description: Authorization URL returned
+  /auth/steam/callback:
+    get:
+      summary: Verify Steam OpenID callback and link SteamID64
+      responses:
+        '200':
+          description: HTML popup bridge
+  /platforms:
+    get:
+      summary: List platform connection statuses and sync history
+      responses:
+        '200':
+          description: Platforms returned
+  /platforms/steam/sync:
+    post:
+      summary: Synchronize connected Steam library into persistence
+      responses:
+        '200':
+          description: Sync summary
+  /library:
+    get:
+      summary: Get unified library with filters, sorting, and pagination
+      responses:
+        '200':
+          description: Library page returned
+  /library/import/epic/preview:
+    post:
+      summary: Parse Epic CSV/JSON file and preview catalog matches
+      responses:
+        '200':
+          description: Preview list
+  /library/import/epic:
+    post:
+      summary: Confirm and save reviewed Epic import batch
+      responses:
+        '201':
+          description: Import saved
+  /library/manual:
+    post:
+      summary: Add a game manually
+      responses:
+        '201':
+          description: Added
+  /library/duplicates:
+    get:
+      summary: Retrieve confirmed multi-platform duplicates and fuzzy suggestions
+      responses:
+        '200':
+          description: Duplicate analysis
+  /analytics/overview:
+    get:
+      summary: Dashboard collection overview statistics
+      responses:
+        '200':
+          description: Overview data
+  /analytics/value:
+    get:
+      summary: Estimated collection valuation (market, retail, recorded spending)
+      responses:
+        '200':
+          description: Valuation summary
+  /wishlist:
+    get:
+      summary: List user wishlist with deal tracking
+      responses:
+        '200':
+          description: Wishlist items
+    post:
+      summary: Add game to wishlist
+      responses:
+        '201':
+          description: Added
