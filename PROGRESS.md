@@ -50,10 +50,19 @@ npm run build          # Angular production build + backend typecheck
   - Frontend typecheck ✅; Angular production build ✅
 - **Known trade-off:** `localStorage` is XSS-readable. A cookie-based session would require a larger CSRF/session refactor; documented for later hardening.
 
-## Phase 2 — Authorization & data integrity ⏳ NEXT
+## Phase 2 — Authorization & data integrity ✅ COMPLETE
 - **Branch:** `fix/authorization-integrity`
+- **Commit:** `7e4740a` fix(authz): enforce ownership and preserve catalog/merge integrity
+- **Changes**
+  - `PUT /api/games/:id` now requires the caller to own the game (403 otherwise).
+  - `/api/library/import` payloads are validated with zod (bounded titles, playtime, URLs, ownership enums, max 2000 items).
+  - `linkPlatformId` returns the canonical owner of a `(platform, external id)` pair; conflicts are logged instead of silently dropped, and catalog resolution follows the existing owner.
+  - Wishlist entries added by title create/match a canonical game instead of attaching fake Steam ownership.
+  - Duplicate merge re-points wishlist and achievement rows (with collision handling) inside the transaction.
+  - New integration tests: `catalog-merge.test.ts`; extended `api.test.ts`.
+- **Verification:** backend typecheck ✅; 18/18 tests across 5 files ✅ (a merge bug was found by the new test and fixed).
 
-## Phase 3 — Performance & background work ⏳ PENDING
+## Phase 3 — Performance & background work ⏳ NEXT
 - **Branch:** `perf/scalable-queries-and-jobs`
 
 ## Phase 4 — Feature completion ⏳ PENDING
