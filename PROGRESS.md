@@ -89,10 +89,30 @@ npm run build          # Angular production build + backend typecheck
 - **Verification:** backend typecheck ✅; 21/21 tests ✅; frontend typecheck ✅; Angular production build ✅
 - **Remaining:** public-profile visibility is still not exposed as a route; per-user price alerts UI is deferred to the pricing phase.
 
-## Phase 5 — Pricing engine ⏳ NEXT
+## Phase 5 — Pricing engine ✅ COMPLETE
 - **Branch:** `feat/pricing-engine`
+- **Commit:** `1b90940` feat(pricing): multi-provider pricing engine with provenance and diagnostics
+- **Investigation results**
+  - **Why only 8 of ~1,020 games had individual prices:** `PricingService.getCollectionValuation` synchronously warmed at most **8** uncached games per request (`.slice(0, 8)`) and no background job existed. Nothing else ever priced the rest.
+  - **Existing Epic scraper:** there is none in this repository. Epic integration is CSV/JSON import (`epic-parser.util.ts`, `epic.service.ts`), and it never produced valuations.
+  - **~$20,000 aggregate valuation:** not present in this repository at this commit, so there was no stored aggregate or provenance to preserve or distribute. The new engine only writes individual provider prices; every total is derived by summing them. Legacy price rows keep their values (confidence 1, status available), so existing valuations are unchanged.
+- **Implemented**
+  - Providers in priority order: **EGDATA** (primary; live-verified, no key), **IsThereAnyDeal** (API-key gated), **CheapShark** (fallback). RAWG stays metadata-only.
+  - Edition-aware normalized-title matching with confidence scoring; external-ID hits score 1.0; uncertain matches (`< PRICING_MIN_CONFIDENCE`, default 0.8) are recorded as `needs_review` and never stored as accepted prices.
+  - Each price stores provider, store, region, currency, status, confidence, match method, provider ref and timestamp.
+  - Statuses: `available`, `free_to_play`, `unavailable`, `pending`, `unknown`, `delisted` (the last two are modelled but no current provider signals them).
+  - Persistent enrichment queue, batching, per-provider throttling, retries with exponential backoff, background worker, provider health tracking.
+  - MySQL migration `003_pricing_engine.sql` with a migration ledger (ALTERs run once); embedded sql.js databases are upgraded in place.
+  - Collection valuation is non-blocking and only consumes confident USD rows; all missing games are queued.
+  - Diagnostics API (`GET /api/prices/diagnostics`), queue-all endpoint and an Angular **Pricing** page.
+- **Verification**
+  - Backend typecheck ✅; **37/37 tests** across 9 files ✅ (providers, confidence, engine, queue/backoff, merge, API)
+  - Angular production build ✅
+  - Live worker run priced a real game through EGDATA at 99% confidence ✅
+  - Embedded-DB in-place migration verified against a pre-existing `.data` file ✅
+  - **Not verified:** MySQL 8 migration path (no running Docker daemon/MySQL in this environment); ITAD live calls (no `ITAD_API_KEY` available).
 
-## Phase 6 — CI & quality gates ⏳ PENDING
+## Phase 6 — CI & quality gates ⏳ NEXT
 - **Branch:** `test/ci-quality-gates`
 
 ## Phase 7 — Deployment ⏳ PENDING
