@@ -35,6 +35,9 @@ services:
       DATABASE_NAME: gamevault
       DATABASE_USER: gamevault_user
       DATABASE_PASSWORD: gamevault_password
+      # Local compose talks plain TCP; MySQL 8 uses caching_sha2_password.
+      # Use TLS (DATABASE_SSL) instead when the network is not trusted.
+      DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
       JWT_SECRET: change-me-before-deploying
       # Local compose runs over plain HTTP; set to true behind HTTPS.
       COOKIE_SECURE: "false"
