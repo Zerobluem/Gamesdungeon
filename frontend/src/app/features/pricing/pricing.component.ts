@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { PricingDiagnostics } from '../../core/models/pricing.model';
 import { PricingService } from '../../core/services/pricing.service';
@@ -17,7 +17,7 @@ import { CurrencyEstimatePipe } from '../../shared/pipes/currency-estimate.pipe'
         <p>
           Coverage, provider health and unmatched games for the background pricing engine
           (region {{ data()?.region || 'US' }}, min confidence
-          {{ data()?.minConfidence ?? 0.8 }}).
+          {{ data()?.minConfidence ?? 0.8 }}). Refreshing automatically every 15 seconds.
         </p>
       </div>
       <button type="button" class="gv-btn gv-btn-primary" (click)="refreshAll()" [disabled]="refreshing()">
@@ -290,8 +290,9 @@ import { CurrencyEstimatePipe } from '../../shared/pipes/currency-estimate.pipe'
     `,
   ],
 })
-export class PricingComponent implements OnInit {
+export class PricingComponent implements OnInit, OnDestroy {
   private readonly pricingService = inject(PricingService);
+  private refreshTimer: ReturnType<typeof setInterval> | null = null;
 
   readonly loading = signal(true);
   readonly refreshing = signal(false);
@@ -301,10 +302,16 @@ export class PricingComponent implements OnInit {
 
   ngOnInit(): void {
     this.load();
+    this.refreshTimer = setInterval(() => this.load(true), 15000);
   }
 
-  load(): void {
-    this.loading.set(true);
+  ngOnDestroy(): void {
+    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    this.refreshTimer = null;
+  }
+
+  load(silent = false): void {
+    if (!silent) this.loading.set(true);
     this.error.set('');
     this.pricingService.getDiagnostics().subscribe({
       next: (diagnostics) => {
