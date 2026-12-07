@@ -51,6 +51,16 @@ npm run build
 npm start        # http://localhost:4000
 ```
 
+Docker (API + SPA + MySQL 8):
+
+```bash
+docker compose up --build -d
+```
+
+The application container runs the compiled Express server (`backend/dist`), serves the Angular
+bundle, and applies MySQL migrations itself (with a migration ledger) on startup. Change the
+default `JWT_SECRET` and database passwords in `docker-compose.yml` before deploying.
+
 ## Testing
 
 ```bash

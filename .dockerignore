@@ -1,0 +1,16 @@
+.git
+.github
+.gitignore
+.dockerignore
+Dockerfile
+docker-compose.yml
+**/node_modules
+**/dist
+**/.angular
+**/.data
+*.log
+.env
+.env.*
+!.env.example
+PROGRESS.md
+docs
