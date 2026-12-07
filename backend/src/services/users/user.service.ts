@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import { UserPublic } from '../../models/user.model.js';
 import { LibraryRepository } from '../../repositories/library.repository.js';
 import { PlatformRepository } from '../../repositories/platform.repository.js';
@@ -42,6 +43,28 @@ export class UserService {
 
   async deleteAccount(userId: string): Promise<void> {
     const affected = await this.userRepo.deleteById(userId);
+    if (affected === 0) {
+      throw new AppError(404, 'USER_NOT_FOUND', 'User account not found.');
+    }
+  }
+
+  async changePassword(
+    userId: string,
+    input: { currentPassword: string; newPassword: string }
+  ): Promise<void> {
+    const user = await this.userRepo.findById(userId);
+    if (!user) throw new AppError(404, 'USER_NOT_FOUND', 'User account not found.');
+
+    const valid = await bcrypt.compare(input.currentPassword, user.password_hash);
+    if (!valid) {
+      throw new AppError(401, 'INVALID_CURRENT_PASSWORD', 'The current password is incorrect.');
+    }
+    if (input.currentPassword === input.newPassword) {
+      throw new AppError(400, 'PASSWORD_UNCHANGED', 'The new password must be different.');
+    }
+
+    const hash = await bcrypt.hash(input.newPassword, 12);
+    const affected = await this.userRepo.updatePasswordHash(userId, hash);
     if (affected === 0) {
       throw new AppError(404, 'USER_NOT_FOUND', 'User account not found.');
     }

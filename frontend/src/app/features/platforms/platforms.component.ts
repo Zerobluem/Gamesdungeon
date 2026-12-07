@@ -27,6 +27,10 @@ import { environment } from '../../../environments/environment';
       </div>
     }
 
+    @if (loadError()) {
+      <div class="alert-banner alert-error">{{ loadError() }}</div>
+    }
+
     @if (overview(); as ov) {
       <div class="platforms-grid">
         <!-- STEAM CARD -->
@@ -324,6 +328,7 @@ export class PlatformsComponent implements OnInit, OnDestroy {
   private readonly libraryService = inject(LibraryService);
 
   readonly overview = signal<PlatformsOverview | null>(null);
+  readonly loadError = signal('');
   readonly syncingSteam = signal(false);
   readonly confirmingEpic = signal(false);
   readonly epicPreview = signal<EpicPreviewItem[]>([]);
@@ -358,8 +363,11 @@ export class PlatformsComponent implements OnInit, OnDestroy {
   }
 
   loadPlatforms(): void {
+    this.loadError.set('');
     this.platformService.getPlatforms().subscribe({
       next: (res) => this.overview.set(res),
+      error: (err) =>
+        this.loadError.set(err?.error?.message || 'Failed to load platform statuses.'),
     });
   }
 

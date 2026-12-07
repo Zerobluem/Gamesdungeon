@@ -4,6 +4,7 @@ import { AchievementRepository } from '../../src/repositories/achievement.reposi
 import { LibraryRepository } from '../../src/repositories/library.repository.js';
 import { WishlistRepository } from '../../src/repositories/wishlist.repository.js';
 import { AuthService } from '../../src/services/auth/auth.service.js';
+import { AchievementService } from '../../src/services/achievements/achievement.service.js';
 import { GameCatalogService } from '../../src/services/games/game-catalog.service.js';
 import { LibraryService } from '../../src/services/library/library.service.js';
 
@@ -132,5 +133,10 @@ describe('Catalog mapping and duplicate merge integrity', () => {
     expect(targetCopies).toHaveLength(2);
     const sourceCopies = await libraryRepo.getUserRowsForGame(user.id, source.id);
     expect(sourceCopies).toHaveLength(0);
+
+    const overview = await new AchievementService().getOverview(user.id);
+    expect(overview.summary.totalAchievements).toBe(1);
+    expect(overview.summary.unlockedAchievements).toBe(1);
+    expect(overview.games[0].gameId).toBe(target.id);
   });
 });

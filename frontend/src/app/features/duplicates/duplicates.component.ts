@@ -30,6 +30,9 @@ import { PlaytimePipe } from '../../shared/pipes/playtime.pipe';
     @if (loading()) {
       <div class="gv-card">Analyzing library for duplicates...</div>
     } @else {
+      @if (error()) {
+        <div class="alert-banner alert-error">{{ error() }}</div>
+      }
       @if (data(); as d) {
       <div class="kpi-grid">
         <gv-stat-card
@@ -203,6 +206,7 @@ export class DuplicatesComponent implements OnInit {
   private readonly libraryService = inject(LibraryService);
 
   readonly loading = signal(true);
+  readonly error = signal('');
   readonly data = signal<DuplicatesResponse | null>(null);
 
   ngOnInit(): void {
@@ -211,18 +215,23 @@ export class DuplicatesComponent implements OnInit {
 
   load(): void {
     this.loading.set(true);
+    this.error.set('');
     this.libraryService.getDuplicates().subscribe({
       next: (res) => {
         this.data.set(res);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        this.error.set(err?.error?.message || 'Failed to analyze duplicates.');
+        this.loading.set(false);
+      },
     });
   }
 
   resolve(sourceGameId: string, targetGameId: string, action: 'merge' | 'dismiss'): void {
     this.libraryService.resolveDuplicate({ sourceGameId, targetGameId, action }).subscribe({
       next: () => this.load(),
+      error: (err) => this.error.set(err?.error?.message || 'Could not save the resolution.'),
     });
   }
 }

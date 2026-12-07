@@ -533,22 +533,45 @@ export class LibraryRepository {
       }
     }
 
-    // Re-point achievement unlocks, dropping ones the target already has.
-    const achRows = await db.query<{ id: string; achievement_id: string }>(
-      'SELECT id, achievement_id FROM user_achievements WHERE user_id = ? AND game_id = ?',
-      [userId, sourceGameId]
+    // Re-point achievement definitions (and their unlocks) to the target game.
+    const achievementDefs = await db.query<{ id: string; external_achievement_id: string }>(
+      'SELECT id, external_achievement_id FROM game_achievements WHERE game_id = ?',
+      [sourceGameId]
     );
-    for (const ach of achRows) {
+    for (const def of achievementDefs) {
       const collision = await db.queryOne<{ id: string }>(
-        'SELECT id FROM user_achievements WHERE user_id = ? AND achievement_id = ? AND id != ? LIMIT 1',
-        [userId, ach.achievement_id, ach.id]
+        'SELECT id FROM game_achievements WHERE game_id = ? AND external_achievement_id = ? LIMIT 1',
+        [targetGameId, def.external_achievement_id]
       );
       if (collision) {
-        await db.execute('DELETE FROM user_achievements WHERE id = ?', [ach.id]);
+        // The target already defines this achievement: keep one unlock per user.
+        const unlocks = await db.query<{ id: string; user_id: string }>(
+          'SELECT id, user_id FROM user_achievements WHERE achievement_id = ?',
+          [def.id]
+        );
+        for (const unlock of unlocks) {
+          const existing = await db.queryOne<{ id: string }>(
+            'SELECT id FROM user_achievements WHERE user_id = ? AND achievement_id = ? LIMIT 1',
+            [unlock.user_id, collision.id]
+          );
+          if (existing) {
+            await db.execute('DELETE FROM user_achievements WHERE id = ?', [unlock.id]);
+          } else {
+            await db.execute(
+              'UPDATE user_achievements SET achievement_id = ?, game_id = ? WHERE id = ?',
+              [collision.id, targetGameId, unlock.id]
+            );
+          }
+        }
+        await db.execute('DELETE FROM game_achievements WHERE id = ?', [def.id]);
       } else {
-        await db.execute('UPDATE user_achievements SET game_id = ? WHERE id = ?', [
+        await db.execute('UPDATE game_achievements SET game_id = ? WHERE id = ?', [
           targetGameId,
-          ach.id,
+          def.id,
+        ]);
+        await db.execute('UPDATE user_achievements SET game_id = ? WHERE achievement_id = ?', [
+          targetGameId,
+          def.id,
         ]);
       }
     }

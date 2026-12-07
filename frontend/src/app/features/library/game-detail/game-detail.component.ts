@@ -34,6 +34,9 @@ import { PlaytimePipe } from '../../../shared/pipes/playtime.pipe';
     @if (loading()) {
       <div class="gv-card">Loading game details...</div>
     } @else {
+      @if (error()) {
+        <div class="alert-banner alert-error">{{ error() }}</div>
+      }
       @if (detail(); as d) {
       <div class="hero gv-card" [style.backgroundImage]="d.game.backgroundImage ? 'linear-gradient(to right, rgba(9,11,16,0.95), rgba(9,11,16,0.72)), url(' + d.game.backgroundImage + ')' : ''">
         <div class="hero-cover">
@@ -314,6 +317,7 @@ export class GameDetailComponent implements OnInit {
   private readonly pricingService = inject(PricingService);
 
   readonly loading = signal(true);
+  readonly error = signal('');
   readonly detail = signal<GameDetailResponse | null>(null);
   readonly editingMeta = signal(false);
   readonly actionMsg = signal('');
@@ -335,6 +339,7 @@ export class GameDetailComponent implements OnInit {
 
   loadGame(id: string): void {
     this.loading.set(true);
+    this.error.set('');
     this.gameService.getGameDetails(id).subscribe({
       next: (res) => {
         this.detail.set(res);
@@ -347,7 +352,10 @@ export class GameDetailComponent implements OnInit {
         };
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        this.error.set(err?.error?.message || 'Failed to load this game.');
+        this.loading.set(false);
+      },
     });
   }
 

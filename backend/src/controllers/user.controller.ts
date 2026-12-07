@@ -39,4 +39,13 @@ export class UserController {
       next(err);
     }
   };
+
+  changePassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      await this.userService.changePassword(req.user!.id, req.body);
+      res.json({ success: true, message: 'Password updated successfully.', data: null });
+    } catch (err) {
+      next(err);
+    }
+  };
 }

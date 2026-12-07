@@ -46,6 +46,13 @@ export const routes: Routes = [
           import('./features/analytics/analytics.component').then((m) => m.AnalyticsComponent),
       },
       {
+        path: 'achievements',
+        loadComponent: () =>
+          import('./features/achievements/achievements.component').then(
+            (m) => m.AchievementsComponent
+          ),
+      },
+      {
         path: 'duplicates',
         loadComponent: () =>
           import('./features/duplicates/duplicates.component').then((m) => m.DuplicatesComponent),

@@ -286,4 +286,44 @@ describe('GameVault REST API Integration', () => {
     // Games with unknown playtime sort last.
     expect(byPlaytime.body.data.items[2].title).toBe('Alan Wake 2');
   });
+
+  it('exposes achievements overview and changes passwords safely', async () => {
+    const unauthorized = await request(app).get('/api/achievements');
+    expect(unauthorized.status).toBe(401);
+
+    const emptyOverview = await request(app)
+      .get('/api/achievements')
+      .set('Authorization', `Bearer ${userBToken}`);
+    expect(emptyOverview.status).toBe(200);
+    expect(emptyOverview.body.data.summary.totalAchievements).toBe(0);
+
+    const wrongPassword = await request(app)
+      .put('/api/users/me/password')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ currentPassword: 'WrongPassword1!', newPassword: 'NewPassword123!' });
+    expect(wrongPassword.status).toBe(401);
+
+    const tooShort = await request(app)
+      .put('/api/users/me/password')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ currentPassword: 'Password123!', newPassword: 'short' });
+    expect(tooShort.status).toBe(400);
+
+    const changed = await request(app)
+      .put('/api/users/me/password')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ currentPassword: 'Password123!', newPassword: 'NewPassword123!' });
+    expect(changed.status).toBe(200);
+
+    const oldLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'alice@example.com', password: 'Password123!' });
+    expect(oldLogin.status).toBe(401);
+
+    const newLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'alice@example.com', password: 'NewPassword123!' });
+    expect(newLogin.status).toBe(200);
+    userAToken = newLogin.body.data.token;
+  });
 });

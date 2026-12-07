@@ -173,6 +173,7 @@ export class SidebarComponent {
     { label: 'Dashboard', route: '/dashboard', icon: 'dashboard' },
     { label: 'My Library', route: '/library', icon: 'grid_view' },
     { label: 'Analytics', route: '/analytics', icon: 'insights' },
+    { label: 'Achievements', route: '/achievements', icon: 'emoji_events' },
     { label: 'Duplicates', route: '/duplicates', icon: 'content_copy' },
     { label: 'Wishlist', route: '/wishlist', icon: 'bookmark_border' },
     { label: 'Platforms', route: '/platforms', icon: 'hub' },

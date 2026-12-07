@@ -49,6 +49,9 @@ import { PlaytimePipe } from '../../shared/pipes/playtime.pipe';
     @if (loading()) {
       <div class="gv-card">Computing analytics...</div>
     } @else {
+      @if (error()) {
+        <div class="alert-banner alert-error">{{ error() }}</div>
+      }
       @if (valuation(); as val) {
         @if (val.conversion.unavailableReason) {
           <div class="alert-banner alert-warning">{{ val.conversion.unavailableReason }}</div>
@@ -248,6 +251,7 @@ export class AnalyticsComponent implements OnInit {
   private readonly auth = inject(AuthService);
 
   readonly loading = signal(true);
+  readonly error = signal('');
   readonly playtime = signal<PlaytimeAnalytics | null>(null);
   readonly genres = signal<GenreAnalytics | null>(null);
   readonly platforms = signal<PlatformAnalytics | null>(null);
@@ -272,13 +276,17 @@ export class AnalyticsComponent implements OnInit {
         this.valuation.set(res.valuation);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        this.error.set(err?.error?.message || 'Failed to compute analytics.');
+        this.loading.set(false);
+      },
     });
   }
 
   reloadValuation(): void {
     this.analytics.getValue(this.selectedCurrency).subscribe({
       next: (val) => this.valuation.set(val),
+      error: (err) => this.error.set(err?.error?.message || 'Failed to load the valuation.'),
     });
   }
 
