@@ -44,3 +44,48 @@ jobs:
 
       - name: Build (Angular production + backend typecheck)
         run: npm run build
+
+  mysql-verification:
+    name: MySQL 8 migrations and workflows
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_password
+          MYSQL_DATABASE: gamevault_verify
+          MYSQL_USER: gamevault_verify
+          MYSQL_PASSWORD: verify_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci --prefix backend
+
+      - name: Run MySQL verification suite
+        env:
+          MYSQL_VERIFY: '1'
+          DATABASE_HOST: 127.0.0.1
+          DATABASE_PORT: '3306'
+          DATABASE_NAME: gamevault_verify
+          DATABASE_USER: gamevault_verify
+          DATABASE_PASSWORD: verify_password
+          DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true'
+          JWT_SECRET: ci-only-not-a-production-secret
+          NODE_ENV: test
+        run: npm --prefix backend run test -- tests/integration/mysql.test.ts
