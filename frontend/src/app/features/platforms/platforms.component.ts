@@ -48,7 +48,11 @@ import { environment } from '../../../environments/environment';
 
             @if (!ov.steamApiConfigured) {
               <div class="alert-banner alert-warning">
-                Server STEAM_API_KEY is not configured. OpenID account linking works, while library sync requires a Steam Web API key in server environment secrets.
+                <mat-icon>warning</mat-icon>
+                <span>
+                  Server STEAM_API_KEY is not configured. OpenID account linking works, while library sync requires a Steam Web API key in server environment secrets.
+                  <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">Get a Steam Web API key</a>
+                </span>
               </div>
             }
 
