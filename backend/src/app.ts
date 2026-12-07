@@ -4,6 +4,7 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
+import { FRONTEND_DIST_DIR } from './config/paths.js';
 import { errorMiddleware } from './middleware/error.middleware.js';
 import { apiRateLimiter } from './middleware/rate-limit.middleware.js';
 import apiRoutes from './routes/index.js';
@@ -55,7 +56,7 @@ export function createApp() {
   });
 
   // Serve built Angular SPA if present
-  const angularDistPath = path.resolve(process.cwd(), 'frontend/dist/gamevault/browser');
+  const angularDistPath = FRONTEND_DIST_DIR;
   if (fs.existsSync(angularDistPath)) {
     app.use(express.static(angularDistPath));
     app.get('*', (_req, res) => {

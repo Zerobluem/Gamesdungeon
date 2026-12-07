@@ -4,33 +4,62 @@ GameVault unifies **Steam** and **Epic Games Store** libraries into one analytic
 
 ## Technology Stack
 - **Frontend (`frontend/`):** Angular 19 (Standalone Components, Reactive Forms, Router, HttpClient, RxJS, Angular Material, Chart.js, SCSS)
-- **Backend (`backend/`):** Node.js, Express.js, TypeScript (Modular SOA Architecture)
-- **Database:** MySQL 8.0 (`mysql2/promise` + SQL migrations in `backend/migrations/`). *Sandbox workaround:* If `DATABASE_HOST` is not configured or MySQL 8 is unreachable (e.g., in container previews without a MySQL daemon), `backend/src/config/database.ts` automatically activates a persistent local `sql.js` relational database in `.data/gamevault.sqlite` so all features remain testable end-to-end.
+- **Backend (`backend/`):** Node.js, Express.js, TypeScript (modular SOA architecture)
+- **Database:** MySQL 8.0 (`mysql2/promise` + SQL migrations in `backend/migrations/`). *Sandbox fallback:* when `DATABASE_HOST` is not configured or MySQL is unreachable, `backend/src/config/database.ts` automatically uses a persistent embedded `sql.js` database at `.data/gamevault.sqlite` so every feature remains testable end to end.
+
+## Repository Layout
+```
+backend/    Express + TypeScript API, migrations, tests
+frontend/   Angular 19 SPA
+docs/       Architecture and OpenAPI documentation
+```
+
+All runtime paths (`.data/`, `frontend/dist/`, `backend/migrations/`) are resolved from the repository root, so the backend behaves identically whether it is started from the repo root or from `backend/`.
 
 ## Installation & Setup
 
 1. **Install dependencies:**
    ```bash
-   npm install
-   npm --prefix frontend install --legacy-peer-deps
+   npm run install:all
    ```
-2. **Database (MySQL 8):**
-   - Start MySQL 8 locally via Docker (`docker compose up -d`) or MySQL Workbench, and execute `backend/migrations/001_initial_schema.sql` and `002_seed_platforms.sql`.
-   - Copy `.env.example` to `.env` and fill in `DATABASE_HOST`, `DATABASE_USER`, `DATABASE_PASSWORD`, `JWT_SECRET`, `STEAM_API_KEY`, and `RAWG_API_KEY`.
-3. **Build & Run:**
-   ```bash
-   npm run build
-   npm run dev
-   ```
-   Or run backend (`npm --prefix backend run dev` on port 4000) and Angular dev server (`npm --prefix frontend start` on port 4200 with proxy) separately.
+   (equivalently: `npm install && npm --prefix backend install && npm --prefix frontend install`)
+
+2. **Configure the environment:**
+   - Copy `.env.example` to `.env` in the repository root and fill in `DATABASE_HOST`, `DATABASE_USER`, `DATABASE_PASSWORD`, `JWT_SECRET`, `STEAM_API_KEY`, and `RAWG_API_KEY` as needed.
+   - `JWT_SECRET` is mandatory in production. In development a clearly labelled insecure fallback is used when it is missing.
+   - The root `.env` is canonical; `backend/.env` is still read for backwards compatibility, but root values win.
+
+3. **Database (MySQL 8):**
+   - Start MySQL locally: `docker compose up -d`
+   - Migrations in `backend/migrations/` run automatically when the backend connects to MySQL. They can also be executed manually.
+   - Leave `DATABASE_HOST` empty to use the embedded SQL fallback.
+
+## Running
+
+```bash
+# API on http://localhost:4000
+npm run dev
+
+# Angular dev server on http://localhost:4200 (proxies /api to :4000)
+npm --prefix frontend start
+```
+
+Production-style run (Express serves the built Angular SPA):
+
+```bash
+npm run build
+npm start        # http://localhost:4000
+```
 
 ## Testing
+
 ```bash
-npm test
+npm test         # backend unit + integration tests (runs from backend/)
+npm run lint     # backend + frontend TypeScript checks
+npm run build    # Angular production build + backend typecheck
 ```
-Runs unit tests (`title-normalizer`, `epic-parser`, `steam-normalizer`) and Express + SQL integration tests (`auth`, `library`, `duplicates`, `analytics`, `wishlist`, `steam-openid`).
 
 ## External API Limitations (Technical Honesty)
 - **Steam:** `GetOwnedGames` requires a server-side `STEAM_API_KEY` and public Steam "Game details" privacy settings.
-- **Epic Games Store:** No public third-party OAuth or `GetOwnedGames` API exists; GameVault supports CSV/JSON upload with editable preview and manual entry without inventing missing playtime.
-- **CheapShark & Frankfurter:** Collection value is always labeled as an **estimate** based on cached USD storefront prices; Frankfurter ECB rates exclude unsupported currencies (such as TND), falling back cleanly to USD.
+- **Epic Games Store:** no public third-party OAuth or `GetOwnedGames` API exists; GameVault supports CSV/JSON upload with editable preview and manual entry without inventing missing playtime.
+- **CheapShark & Frankfurter:** collection value is always labelled as an **estimate** based on cached USD storefront prices; Frankfurter ECB rates exclude unsupported currencies (such as TND), falling back cleanly to USD.

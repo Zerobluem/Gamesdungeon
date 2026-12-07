@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import mysql, { Pool, PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import initSqlJs, { Database as SqlJsDatabase } from 'sql.js';
 import { env } from './env.js';
+import { EMBEDDED_DB_PATH, MIGRATIONS_DIR } from './paths.js';
 
 export type DbDriver = 'mysql' | 'embedded-sql';
 
@@ -331,16 +332,15 @@ function createSqlJsClient(dbInstance: SqlJsDatabase, insideTx = false): DbClien
 }
 
 async function runMysqlMigrations(pool: Pool) {
-  const migrationsDir = path.resolve(process.cwd(), 'backend/migrations');
-  if (!fs.existsSync(migrationsDir)) return;
+  if (!fs.existsSync(MIGRATIONS_DIR)) return;
   const files = fs
-    .readdirSync(migrationsDir)
+    .readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith('.sql'))
     .sort();
   const conn = await pool.getConnection();
   try {
     for (const file of files) {
-      const content = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+      const content = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
       const statements = content
         .split(/;\s*\n/)
         .map((s) => s.trim())
@@ -399,7 +399,7 @@ export async function initDatabase(options?: { memoryOnly?: boolean }): Promise<
     sqlJsFilePath = null;
     sqlJsDb = new SQL.Database();
   } else {
-    sqlJsFilePath = path.resolve(process.cwd(), '.data/gamevault.sqlite');
+    sqlJsFilePath = EMBEDDED_DB_PATH;
     if (fs.existsSync(sqlJsFilePath)) {
       const fileBuf = fs.readFileSync(sqlJsFilePath);
       sqlJsDb = new SQL.Database(fileBuf);
