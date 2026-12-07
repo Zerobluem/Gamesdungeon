@@ -8,7 +8,7 @@
     "start": "npm --prefix backend run start",
     "build": "npm --prefix frontend run build && npm --prefix backend run build",
     "lint": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
-    "test": "npm --prefix backend run test",
+    "test": "npm --prefix backend run test && npm --prefix frontend run test",
     "install:all": "npm install && npm --prefix backend install && npm --prefix frontend install",
     "clean": "node -e \"const fs=require('fs');for(const d of ['dist','frontend/dist','backend/dist','frontend/.angular','.data'])fs.rmSync(d,{recursive:true,force:true})\""
   }

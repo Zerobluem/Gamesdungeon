@@ -39,7 +39,7 @@ jobs:
       - name: Typecheck (backend + frontend)
         run: npm run lint
 
-      - name: Backend tests
+      - name: Tests (backend + frontend)
         run: npm test
 
       - name: Build (Angular production + backend typecheck)

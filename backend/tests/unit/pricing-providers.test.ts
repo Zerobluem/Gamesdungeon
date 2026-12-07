@@ -28,8 +28,8 @@ describe('EGDATA provider', () => {
                 region: 'US',
                 price: {
                   currencyCode: 'USD',
-                  originalPrice: 59.99,
-                  discountPrice: 29.99,
+                  originalPrice: 5999,
+                  discountPrice: 2999,
                   discount: 50,
                 },
                 updatedAt: '2026-01-01T00:00:00Z',

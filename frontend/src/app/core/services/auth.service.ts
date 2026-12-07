@@ -42,6 +42,14 @@ export class AuthService {
 
   /** Restores a persisted cookie session on application startup. */
   restoreSession(): Observable<void> {
+    // The session cookie is HttpOnly, but the CSRF cookie is set alongside it
+    // and is readable. Without it there is nothing to restore, so skip the
+    // request entirely (avoids a guaranteed 401 for anonymous visitors).
+    const hasSessionHint = document.cookie
+      .split('; ')
+      .some((cookie) => cookie.startsWith('gv_csrf='));
+    if (!hasSessionHint) return of(void 0);
+
     return this.refreshMe().pipe(
       map(() => void 0),
       catchError(() => {

@@ -105,8 +105,8 @@ export class EgdataProvider implements PricingProvider {
         };
       }
 
-      const current = Number(price.discountPrice ?? 0);
-      const original = Number(price.originalPrice ?? current);
+      const current = Number(price.discountPrice ?? 0) / 100;
+      const original = Number(price.originalPrice ?? price.discountPrice ?? 0) / 100;
       const quote: PriceQuote = {
         provider: 'egdata',
         store: 'Epic Games Store',
