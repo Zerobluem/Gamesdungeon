@@ -34,10 +34,23 @@ npm run build          # Angular production build + backend typecheck
   - Runtime: backend started from `backend/` serves the built SPA (HTTP 200, Angular index) and writes `.data/gamevault.sqlite` at the repo root ✅
 - **Remaining (addressed in later phases):** auth session lost on refresh, metadata IDOR, loose Steam postMessage origin, pricing coverage, frontend tests, CI, deployment.
 
-## Phase 1 — Auth/session hardening ⏳ PENDING
+## Phase 1 — Auth/session hardening ✅ COMPLETE
 - **Branch:** `fix/auth-session-hardening`
+- **Commit:** `0bcf8b6` fix(auth): persist sessions and harden token/origin handling
+- **Changes**
+  - JWT persisted in `localStorage`; `provideAppInitializer` restores the session through `/auth/me` before routing. Refresh no longer logs the user out.
+  - `/auth/me` 401 no longer triggers a redirect during startup (the route guard handles it).
+  - Auth middleware now verifies the token's account still exists in the database.
+  - Registration unique-constraint races return 409 instead of 500.
+  - CORS: removed implicit `*.run.app` trust; origins come from `APP_URL`, `FRONTEND_URL`, `CORS_EXTRA_ORIGINS` (plus localhost only outside production).
+  - Steam OpenID bridge now posts to the configured frontend origin (never `*`); the SPA validates `event.origin` strictly.
+  - Topbar logout no longer double-navigates.
+- **Verification**
+  - Backend typecheck ✅; 14/14 tests (3 new integration tests: duplicate accounts + malformed token, deleted-account token, CORS headers) ✅
+  - Frontend typecheck ✅; Angular production build ✅
+- **Known trade-off:** `localStorage` is XSS-readable. A cookie-based session would require a larger CSRF/session refactor; documented for later hardening.
 
-## Phase 2 — Authorization & data integrity ⏳ PENDING
+## Phase 2 — Authorization & data integrity ⏳ NEXT
 - **Branch:** `fix/authorization-integrity`
 
 ## Phase 3 — Performance & background work ⏳ PENDING
