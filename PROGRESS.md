@@ -62,10 +62,19 @@ npm run build          # Angular production build + backend typecheck
   - New integration tests: `catalog-merge.test.ts`; extended `api.test.ts`.
 - **Verification:** backend typecheck ✅; 18/18 tests across 5 files ✅ (a merge bug was found by the new test and fixed).
 
-## Phase 3 — Performance & background work ⏳ NEXT
+## Phase 3 — Performance & background work ✅ COMPLETE
 - **Branch:** `perf/scalable-queries-and-jobs`
+- **Commit:** `9161f79` perf(library): push filtering, sorting and pagination into SQL
+- **Changes**
+  - `getUnifiedLibrary` now filters, sorts and paginates in SQL (`queryUserLibraryGameIds`); copies and prices are fetched only for the requested page.
+  - Available genres are derived from the user's full collection.
+  - Epic preview matches against the entire catalog (bounded 500-row pages) instead of the first 500 games.
+  - Steam achievement sync is wrapped as best-effort: it can no longer mark a successful library import as failed.
+  - Tests: SQL filter/pagination/sort assertions and a 600-game catalog matching test.
+- **Verification:** backend typecheck ✅; 20/20 tests across 6 files ✅
+- **Remaining:** pricing/deal refresh and valuation network calls move to the pricing phase; achievements still sync only for the top 5 Steam games (UI work in Phase 4).
 
-## Phase 4 — Feature completion ⏳ PENDING
+## Phase 4 — Feature completion ⏳ NEXT
 - **Branch:** `feat/feature-completion`
 
 ## Phase 5 — Pricing engine ⏳ PENDING
