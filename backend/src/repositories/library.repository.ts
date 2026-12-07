@@ -342,6 +342,46 @@ export class LibraryRepository {
       [targetGameId, sourceGameId, targetGameId]
     ).catch(() => {});
 
+    // Re-point wishlist entries, dropping ones that would collide with the target.
+    const wishRows = await db.query<{ id: string }>(
+      'SELECT id FROM wishlist WHERE user_id = ? AND game_id = ?',
+      [userId, sourceGameId]
+    );
+    for (const wish of wishRows) {
+      const collision = await db.queryOne<{ id: string }>(
+        'SELECT id FROM wishlist WHERE user_id = ? AND game_id = ? LIMIT 1',
+        [userId, targetGameId]
+      );
+      if (collision) {
+        await db.execute('DELETE FROM wishlist WHERE id = ?', [wish.id]);
+      } else {
+        await db.execute(
+          'UPDATE wishlist SET game_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+          [targetGameId, wish.id]
+        );
+      }
+    }
+
+    // Re-point achievement unlocks, dropping ones the target already has.
+    const achRows = await db.query<{ id: string; achievement_id: string }>(
+      'SELECT id, achievement_id FROM user_achievements WHERE user_id = ? AND game_id = ?',
+      [userId, sourceGameId]
+    );
+    for (const ach of achRows) {
+      const collision = await db.queryOne<{ id: string }>(
+        'SELECT id FROM user_achievements WHERE user_id = ? AND achievement_id = ? AND id != ? LIMIT 1',
+        [userId, ach.achievement_id, ach.id]
+      );
+      if (collision) {
+        await db.execute('DELETE FROM user_achievements WHERE id = ?', [ach.id]);
+      } else {
+        await db.execute('UPDATE user_achievements SET game_id = ? WHERE id = ?', [
+          targetGameId,
+          ach.id,
+        ]);
+      }
+    }
+
     await this.recordDuplicateResolution(userId, sourceGameId, targetGameId, 'merged', db);
   }
 }

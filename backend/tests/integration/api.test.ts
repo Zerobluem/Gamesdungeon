@@ -210,4 +210,41 @@ describe('GameVault REST API Integration', () => {
     const denied = await request(app).get('/api/health').set('Origin', 'https://evil.example');
     expect(denied.headers['access-control-allow-origin']).toBeUndefined();
   });
+
+  it('validates generic import payloads and restricts metadata edits to owners', async () => {
+    const invalidImport = await request(app)
+      .post('/api/library/import')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ platform: 'steam', items: [{ externalId: 'x', title: '' }] });
+    expect(invalidImport.status).toBe(400);
+    expect(invalidImport.body.error.code).toBe('VALIDATION_ERROR');
+
+    const foreignEdit = await request(app)
+      .put(`/api/games/${cyberpunkGameId}`)
+      .set('Authorization', `Bearer ${userBToken}`)
+      .send({ description: 'edited by another user' });
+    expect(foreignEdit.status).toBe(403);
+
+    const ownerEdit = await request(app)
+      .put(`/api/games/${cyberpunkGameId}`)
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ description: 'edited by owner' });
+    expect(ownerEdit.status).toBe(200);
+    expect(ownerEdit.body.data.game.description).toBe('edited by owner');
+  });
+
+  it('adds wishlist entries by title without inventing platform ownership', async () => {
+    const added = await request(app)
+      .post('/api/wishlist')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ title: 'Hollow Knight', targetPrice: 10, currency: 'USD' });
+    expect(added.status).toBe(201);
+
+    const list = await request(app)
+      .get('/api/wishlist')
+      .set('Authorization', `Bearer ${userAToken}`);
+    expect(
+      list.body.data.items.some((item: { title: string }) => item.title === 'Hollow Knight')
+    ).toBe(true);
+  });
 });

@@ -92,7 +92,16 @@ export class GameCatalogService {
     );
     if (byNorm) {
       if (item.externalId) {
-        await this.gameRepo.linkPlatformId(byNorm.id, platformId, item.externalId, item.storeUrl ?? null, db);
+        const ownerId = await this.gameRepo.linkPlatformId(
+          byNorm.id,
+          platformId,
+          item.externalId,
+          item.storeUrl ?? null,
+          db
+        );
+        if (ownerId !== byNorm.id) {
+          return (await this.gameRepo.findById(ownerId, db)) ?? byNorm;
+        }
       }
       return byNorm;
     }
@@ -117,7 +126,16 @@ export class GameCatalogService {
     );
 
     if (item.externalId) {
-      await this.gameRepo.linkPlatformId(created.id, platformId, item.externalId, item.storeUrl ?? null, db);
+      const ownerId = await this.gameRepo.linkPlatformId(
+        created.id,
+        platformId,
+        item.externalId,
+        item.storeUrl ?? null,
+        db
+      );
+      if (ownerId !== created.id) {
+        return (await this.gameRepo.findById(ownerId, db)) ?? created;
+      }
     }
 
     if (options?.enrichExternal) {
@@ -268,6 +286,7 @@ export class GameCatalogService {
   }
 
   async updateGameMetadataManually(
+    userId: string,
     gameId: string,
     updates: {
       title?: string;
@@ -282,6 +301,15 @@ export class GameCatalogService {
   ): Promise<GameDto> {
     const existing = await this.gameRepo.findById(gameId);
     if (!existing) throw new AppError(404, 'GAME_NOT_FOUND', 'Game not found.');
+
+    const ownership = await this.libraryRepo.getUserRowsForGame(userId, gameId);
+    if (ownership.length === 0) {
+      throw new AppError(
+        403,
+        'GAME_NOT_IN_LIBRARY',
+        'You can only edit metadata for games in your own library.'
+      );
+    }
 
     const norm = updates.title ? normalizeTitle(updates.title) : null;
     const updated = await this.gameRepo.updateMetadata(gameId, {

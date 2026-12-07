@@ -209,30 +209,51 @@ export class GameRepository {
     return this.findById(id, db);
   }
 
+  /**
+   * Ensures the (platform, external id) pair maps to a canonical game.
+   * Returns the canonical game id that actually owns the mapping: when the
+   * external id already belongs to another game, that game wins instead of
+   * silently dropping the link.
+   */
   async linkPlatformId(
     gameId: string,
     platformId: number,
     externalGameId: string,
     storeUrl: string | null = null,
     db: DbClient = getDb()
-  ): Promise<void> {
-    const existingByGame = await db.queryOne<GamePlatformIdRow>(
-      'SELECT * FROM game_platform_ids WHERE game_id = ? AND platform_id = ? LIMIT 1',
-      [gameId, platformId]
-    );
-    if (existingByGame) return;
-
+  ): Promise<string> {
     const existingByExternal = await db.queryOne<GamePlatformIdRow>(
       'SELECT * FROM game_platform_ids WHERE platform_id = ? AND external_game_id = ? LIMIT 1',
       [platformId, externalGameId]
     );
-    if (existingByExternal) return;
+    if (existingByExternal) {
+      if (existingByExternal.game_id !== gameId) {
+        console.warn(
+          `[GameVault] ${externalGameId} on platform ${platformId} is already mapped to game ${existingByExternal.game_id}; keeping the existing mapping.`
+        );
+      }
+      return existingByExternal.game_id;
+    }
+
+    const existingByGame = await db.queryOne<GamePlatformIdRow>(
+      'SELECT * FROM game_platform_ids WHERE game_id = ? AND platform_id = ? LIMIT 1',
+      [gameId, platformId]
+    );
+    if (existingByGame) {
+      if (existingByGame.external_game_id !== externalGameId) {
+        console.warn(
+          `[GameVault] Game ${gameId} already has platform ${platformId} mapped to ${existingByGame.external_game_id}; ignoring ${externalGameId}.`
+        );
+      }
+      return gameId;
+    }
 
     await db.execute(
       `INSERT INTO game_platform_ids (id, game_id, platform_id, external_game_id, store_url)
        VALUES (?, ?, ?, ?, ?)`,
       [randomUUID(), gameId, platformId, externalGameId, storeUrl]
     );
+    return gameId;
   }
 
   async getPlatformIdsForGame(
