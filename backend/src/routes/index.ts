@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getDb } from '../config/database.js';
+import achievementRoutes from './achievement.routes.js';
 import analyticsRoutes from './analytics.routes.js';
 import authRoutes from './auth.routes.js';
 import gameRoutes from './game.routes.js';
@@ -31,5 +32,6 @@ router.use('/library', libraryRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/prices', pricingRoutes);
 router.use('/wishlist', wishlistRoutes);
+router.use('/achievements', achievementRoutes);
 
 export default router;

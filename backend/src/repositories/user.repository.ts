@@ -85,4 +85,16 @@ export class UserRepository {
     const result = await db.execute('DELETE FROM users WHERE id = ?', [userId]);
     return result.affectedRows;
   }
+
+  async updatePasswordHash(
+    userId: string,
+    passwordHash: string,
+    db: DbClient = getDb()
+  ): Promise<number> {
+    const result = await db.execute(
+      'UPDATE users SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      [passwordHash, userId]
+    );
+    return result.affectedRows;
+  }
 }

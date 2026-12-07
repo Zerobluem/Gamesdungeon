@@ -3,8 +3,9 @@ import { PriceRepository } from '../../repositories/price.repository.js';
 import { UserRepository } from '../../repositories/user.repository.js';
 import { WishlistRepository } from '../../repositories/wishlist.repository.js';
 import { AppError } from '../../utils/app-error.js';
+import { normalizeTitle } from '../../utils/title-normalizer.js';
 import { GameCatalogService, parseGenresJson } from '../games/game-catalog.service.js';
-import { PricingService } from '../pricing/pricing.service.js';
+import { PricingService, isUsablePriceRow } from '../pricing/pricing.service.js';
 
 export class WishlistService {
   constructor(
@@ -36,6 +37,7 @@ export class WishlistService {
     >();
 
     for (const p of prices) {
+      if (!isUsablePriceRow(p)) continue;
       const existing = bestPriceByGame.get(p.game_id);
       if (!existing || Number(p.current_price) < existing.currentPrice) {
         bestPriceByGame.set(p.game_id, {
@@ -109,19 +111,22 @@ export class WishlistService {
       const game = await this.gameRepo.findById(targetGameId);
       if (!game) throw new AppError(404, 'GAME_NOT_FOUND', 'Game not found.');
     } else if (input.title) {
-      const platformId = 1; // generic catalog entry
-      const canonical = await this.catalogService.resolveOrCreateCanonicalGame(
-        {
-          externalId: '',
-          title: input.title,
-          platform: 'epic',
-          playtimeMinutes: null,
-          ownershipType: 'unknown',
-        },
-        platformId,
-        { enrichExternal: true }
-      );
-      targetGameId = canonical.id;
+      const norm = normalizeTitle(input.title);
+      let game = await this.gameRepo.findByNormalizedTitle(norm.baseNormalized, norm.editionTag);
+      if (!game) {
+        game = await this.gameRepo.create({
+          title: input.title.trim(),
+          normalizedTitle: norm.baseNormalized,
+          editionTag: norm.editionTag,
+          metadataSource: 'none',
+        });
+      }
+      targetGameId = game.id;
+      await this.catalogService
+        .enrichGameMetadata(game.id)
+        .catch((err) =>
+          console.warn('[GameVault] Wishlist metadata enrichment failed.', err)
+        );
     } else {
       throw new AppError(400, 'INVALID_WISHLIST_INPUT', 'Provide either gameId or title.');
     }

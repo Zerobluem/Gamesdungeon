@@ -40,6 +40,30 @@ export const updateLibraryGameSchema = z.object({
   purchaseCurrency: z.enum(SUPPORTED_CURRENCIES).nullable().optional(),
 });
 
+export const genericImportItemSchema = z.object({
+  externalId: z.string().trim().min(1).max(128),
+  title: z.string().trim().min(1).max(255),
+  platform: z.enum(['steam', 'epic']).optional(),
+  playtimeMinutes: z.number().int().min(0).max(2000000).nullable().optional(),
+  recentPlaytimeMinutes: z.number().int().min(0).max(2000000).nullable().optional(),
+  iconUrl: z.string().trim().url().max(512).nullable().optional(),
+  coverImage: z.string().trim().url().max(512).nullable().optional(),
+  storeUrl: z.string().trim().url().max(512).nullable().optional(),
+  ownershipType: z.enum(OWNERSHIP_TYPES).default('unknown'),
+  installationStatus: z.enum(['installed', 'not_installed', 'unknown']).optional(),
+  acquiredAt: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+  metadata: z.record(z.unknown()).optional(),
+});
+
+export const genericImportSchema = z.object({
+  platform: z.enum(['steam', 'epic']),
+  items: z.array(genericImportItemSchema).min(1, 'At least one game is required.').max(2000),
+});
+
 export const resolveDuplicateSchema = z.object({
   sourceGameId: z.string().uuid(),
   targetGameId: z.string().uuid(),

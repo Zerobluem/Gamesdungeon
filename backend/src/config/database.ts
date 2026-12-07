@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import mysql, { Pool, PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import initSqlJs, { Database as SqlJsDatabase } from 'sql.js';
 import { env } from './env.js';
+import { EMBEDDED_DB_PATH, MIGRATIONS_DIR } from './paths.js';
 
 export type DbDriver = 'mysql' | 'embedded-sql';
 
@@ -44,6 +45,18 @@ CREATE TABLE IF NOT EXISTS platforms (
   integration_type TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at INTEGER NOT NULL,
+  revoked_at TEXT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_expiry ON user_sessions(expires_at);
 
 CREATE TABLE IF NOT EXISTS linked_accounts (
   id TEXT PRIMARY KEY,
@@ -134,6 +147,10 @@ CREATE TABLE IF NOT EXISTS game_prices (
   discount_percentage INTEGER NOT NULL DEFAULT 0,
   price_url TEXT NULL,
   source TEXT NOT NULL DEFAULT 'cheapshark',
+  match_confidence REAL NOT NULL DEFAULT 1,
+  match_method TEXT NOT NULL DEFAULT 'legacy',
+  status TEXT NOT NULL DEFAULT 'available',
+  provider_game_ref TEXT NULL,
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE,
   UNIQUE (game_id, store, region)
@@ -210,6 +227,29 @@ CREATE TABLE IF NOT EXISTS duplicate_resolutions (
   FOREIGN KEY (source_game_id) REFERENCES games(id) ON DELETE CASCADE,
   FOREIGN KEY (target_game_id) REFERENCES games(id) ON DELETE CASCADE,
   UNIQUE (user_id, source_game_id, target_game_id)
+);
+
+CREATE TABLE IF NOT EXISTS price_enrichment_queue (
+  game_id TEXT PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT NULL,
+  next_attempt_at TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_price_queue_status ON price_enrichment_queue(status, next_attempt_at);
+
+CREATE TABLE IF NOT EXISTS pricing_provider_health (
+  provider TEXT PRIMARY KEY,
+  last_success_at TEXT NULL,
+  last_failure_at TEXT NULL,
+  last_error TEXT NULL,
+  consecutive_failures INTEGER NOT NULL DEFAULT 0,
+  total_successes INTEGER NOT NULL DEFAULT 0,
+  total_failures INTEGER NOT NULL DEFAULT 0
 );
 
 INSERT OR IGNORE INTO platforms (id, name, slug, integration_type) VALUES
@@ -331,26 +371,63 @@ function createSqlJsClient(dbInstance: SqlJsDatabase, insideTx = false): DbClien
 }
 
 async function runMysqlMigrations(pool: Pool) {
-  const migrationsDir = path.resolve(process.cwd(), 'backend/migrations');
-  if (!fs.existsSync(migrationsDir)) return;
+  if (!fs.existsSync(MIGRATIONS_DIR)) return;
   const files = fs
-    .readdirSync(migrationsDir)
+    .readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith('.sql'))
     .sort();
   const conn = await pool.getConnection();
   try {
+    // Ledger so non-idempotent migrations (ALTER TABLE) run exactly once.
+    await conn.query(
+      `CREATE TABLE IF NOT EXISTS schema_migrations (
+         filename VARCHAR(255) PRIMARY KEY,
+         applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+       )`
+    );
+    const [appliedRows] = await conn.query<RowDataPacket[]>(
+      'SELECT filename FROM schema_migrations'
+    );
+    const applied = new Set(appliedRows.map((row) => String(row.filename)));
+
     for (const file of files) {
-      const content = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
-      const statements = content
+      if (applied.has(file)) continue;
+      const content = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
+      // Strip comment lines first: a leading comment used to make the whole
+      // first statement look like a comment and get skipped.
+      const withoutComments = content
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('--'))
+        .join('\n');
+      const statements = withoutComments
         .split(/;\s*\n/)
         .map((s) => s.trim())
-        .filter((s) => s && !s.startsWith('--') && !/^CREATE DATABASE/i.test(s) && !/^USE /i.test(s));
+        .filter((s) => s && !/^CREATE DATABASE/i.test(s) && !/^USE /i.test(s));
       for (const stmt of statements) {
         await conn.query(stmt);
       }
+      await conn.query('INSERT INTO schema_migrations (filename) VALUES (?)', [file]);
     }
   } finally {
     conn.release();
+  }
+}
+
+/** sql.js databases created before a schema change keep their old tables. */
+function runEmbeddedColumnMigrations(dbInstance: SqlJsDatabase) {
+  const requiredColumns: Array<{ table: string; column: string; definition: string }> = [
+    { table: 'game_prices', column: 'match_confidence', definition: 'REAL NOT NULL DEFAULT 1' },
+    { table: 'game_prices', column: 'match_method', definition: "TEXT NOT NULL DEFAULT 'legacy'" },
+    { table: 'game_prices', column: 'status', definition: "TEXT NOT NULL DEFAULT 'available'" },
+    { table: 'game_prices', column: 'provider_game_ref', definition: 'TEXT NULL' },
+  ];
+
+  for (const { table, column, definition } of requiredColumns) {
+    const result = dbInstance.exec(`PRAGMA table_info(${table})`);
+    const existing = result[0]?.values?.map((row: unknown[]) => String(row[1])) ?? [];
+    if (!existing.includes(column)) {
+      dbInstance.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
   }
 }
 
@@ -370,6 +447,13 @@ export async function initDatabase(options?: { memoryOnly?: boolean }): Promise<
         waitForConnections: true,
         connectionLimit: 10,
         namedPlaceholders: false,
+        connectTimeout: 10000,
+        // MySQL 8 defaults to caching_sha2_password. Over plain TCP this needs
+        // either TLS or explicit public-key retrieval; both are opt-in.
+        allowPublicKeyRetrieval: env.DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL,
+        ...(env.DATABASE_SSL
+          ? { ssl: { rejectUnauthorized: env.DATABASE_SSL_REJECT_UNAUTHORIZED } }
+          : {}),
       });
       await mysqlPool.query('SELECT 1');
       await runMysqlMigrations(mysqlPool);
@@ -378,14 +462,20 @@ export async function initDatabase(options?: { memoryOnly?: boolean }): Promise<
       console.log(`[GameVault DB] Connected to MySQL 8 at ${env.DATABASE_HOST}:${env.DATABASE_PORT}/${env.DATABASE_NAME}`);
       return createMysqlClient(mysqlPool);
     } catch (err) {
-      console.warn(
-        '[GameVault DB] MySQL 8 connection failed, falling back to embedded SQL persistence:',
-        err instanceof Error ? err.message : String(err)
-      );
+      const message = err instanceof Error ? err.message : String(err);
       if (mysqlPool) {
         await mysqlPool.end().catch(() => {});
         mysqlPool = null;
       }
+      if (env.DATABASE_REQUIRED) {
+        throw new Error(
+          `[GameVault DB] MySQL is required (DATABASE_REQUIRED=true) but the connection failed: ${message}`
+        );
+      }
+      console.warn(
+        '[GameVault DB] MySQL 8 connection failed, falling back to embedded SQL persistence:',
+        message
+      );
     }
   }
 
@@ -399,7 +489,7 @@ export async function initDatabase(options?: { memoryOnly?: boolean }): Promise<
     sqlJsFilePath = null;
     sqlJsDb = new SQL.Database();
   } else {
-    sqlJsFilePath = path.resolve(process.cwd(), '.data/gamevault.sqlite');
+    sqlJsFilePath = EMBEDDED_DB_PATH;
     if (fs.existsSync(sqlJsFilePath)) {
       const fileBuf = fs.readFileSync(sqlJsFilePath);
       sqlJsDb = new SQL.Database(fileBuf);
@@ -409,6 +499,7 @@ export async function initDatabase(options?: { memoryOnly?: boolean }): Promise<
   }
 
   sqlJsDb.run(EMBEDDED_SCHEMA_SQL);
+  runEmbeddedColumnMigrations(sqlJsDb);
   if (!options?.memoryOnly) {
     persistEmbeddedDb();
   }

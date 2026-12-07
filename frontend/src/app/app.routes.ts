@@ -46,6 +46,13 @@ export const routes: Routes = [
           import('./features/analytics/analytics.component').then((m) => m.AnalyticsComponent),
       },
       {
+        path: 'achievements',
+        loadComponent: () =>
+          import('./features/achievements/achievements.component').then(
+            (m) => m.AchievementsComponent
+          ),
+      },
+      {
         path: 'duplicates',
         loadComponent: () =>
           import('./features/duplicates/duplicates.component').then((m) => m.DuplicatesComponent),
@@ -54,6 +61,11 @@ export const routes: Routes = [
         path: 'wishlist',
         loadComponent: () =>
           import('./features/wishlist/wishlist.component').then((m) => m.WishlistComponent),
+      },
+      {
+        path: 'pricing',
+        loadComponent: () =>
+          import('./features/pricing/pricing.component').then((m) => m.PricingComponent),
       },
       {
         path: 'platforms',

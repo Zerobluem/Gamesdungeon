@@ -12,13 +12,18 @@ export interface AchievementJoinedRow {
   unlocked_at: string | null;
 }
 
+export interface UserAchievementJoinedRow extends AchievementJoinedRow {
+  game_id: string;
+  game_title: string;
+  cover_image: string | null;
+}
+
 export class AchievementRepository {
   async getForUserAndGame(
     userId: string,
     gameId: string,
     db: DbClient = getDb()
-  ): Promise<AchievementJoinedRow[]> {
-    return db.query<AchievementJoinedRow>(
+  ): Promise<AchievementJoinedRow[]> {    return db.query<AchievementJoinedRow>(
       `SELECT
          ga.id AS achievement_id,
          ga.external_achievement_id,
@@ -33,6 +38,32 @@ export class AchievementRepository {
        WHERE ga.game_id = ?
        ORDER BY unlocked DESC, ga.name ASC`,
       [userId, gameId]
+    );
+  }
+
+  async listForUser(
+    userId: string,
+    db: DbClient = getDb()
+  ): Promise<UserAchievementJoinedRow[]> {
+    return db.query<UserAchievementJoinedRow>(
+      `SELECT
+         ga.id AS achievement_id,
+         ga.game_id,
+         g.title AS game_title,
+         g.cover_image,
+         ga.external_achievement_id,
+         ga.name,
+         ga.description,
+         ga.icon_url,
+         ga.global_percentage,
+         COALESCE(ua.unlocked, 0) AS unlocked,
+         ua.unlocked_at
+       FROM user_achievements ua
+       INNER JOIN game_achievements ga ON ga.id = ua.achievement_id
+       INNER JOIN games g ON g.id = ga.game_id
+       WHERE ua.user_id = ?
+       ORDER BY g.title ASC, ua.unlocked DESC, ga.name ASC`,
+      [userId]
     );
   }
 

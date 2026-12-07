@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
@@ -50,6 +50,9 @@ import { CurrencyEstimatePipe } from '../../shared/pipes/currency-estimate.pipe'
     @if (loading()) {
       <div class="gv-card">Loading wishlist...</div>
     } @else {
+      @if (error()) {
+        <div class="alert-banner alert-error">{{ error() }}</div>
+      }
       @if (data(); as w) {
       <div class="kpi-grid">
         <gv-stat-card
@@ -120,7 +123,7 @@ import { CurrencyEstimatePipe } from '../../shared/pipes/currency-estimate.pipe'
                   class="gv-input"
                   style="max-width: 120px;"
                   [ngModel]="item.targetPrice"
-                  (ngModelChange)="updateTarget(item.gameId, $event)"
+                  (ngModelChange)="onTargetChange(item.gameId, $event)"
                   placeholder="Target $"
                 />
                 <button type="button" class="gv-btn gv-btn-danger" (click)="remove(item.gameId)">
@@ -193,31 +196,43 @@ import { CurrencyEstimatePipe } from '../../shared/pipes/currency-estimate.pipe'
     `,
   ],
 })
-export class WishlistComponent implements OnInit {
+export class WishlistComponent implements OnInit, OnDestroy {
   private readonly wishlistService = inject(WishlistService);
 
   readonly loading = signal(true);
   readonly data = signal<WishlistResponse | null>(null);
+  readonly error = signal('');
   newTitle = '';
   newTargetPrice: number | null = null;
+  private readonly updateTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   ngOnInit(): void {
     this.load();
   }
 
+  ngOnDestroy(): void {
+    for (const timer of this.updateTimers.values()) clearTimeout(timer);
+    this.updateTimers.clear();
+  }
+
   load(): void {
     this.loading.set(true);
+    this.error.set('');
     this.wishlistService.getWishlist().subscribe({
       next: (res) => {
         this.data.set(res);
         this.loading.set(false);
       },
-      error: () => this.loading.set(false),
+      error: (err) => {
+        this.error.set(err?.error?.message || 'Failed to load your wishlist.');
+        this.loading.set(false);
+      },
     });
   }
 
   addItem(): void {
     if (!this.newTitle.trim()) return;
+    this.error.set('');
     this.wishlistService
       .addToWishlist({
         title: this.newTitle.trim(),
@@ -230,22 +245,39 @@ export class WishlistComponent implements OnInit {
           this.newTargetPrice = null;
           this.load();
         },
+        error: (err) => this.error.set(err?.error?.message || 'Could not add the game.'),
       });
   }
 
+  onTargetChange(gameId: string, price: number | null): void {
+    const existing = this.updateTimers.get(gameId);
+    if (existing) clearTimeout(existing);
+    this.updateTimers.set(
+      gameId,
+      setTimeout(() => {
+        this.updateTimers.delete(gameId);
+        this.updateTarget(gameId, price);
+      }, 600)
+    );
+  }
+
   updateTarget(gameId: string, price: number | null): void {
+    this.error.set('');
     this.wishlistService
       .updateWishlistItem(gameId, {
         targetPrice: price !== null && !Number.isNaN(Number(price)) ? Number(price) : null,
       })
       .subscribe({
         next: () => this.load(),
+        error: (err) => this.error.set(err?.error?.message || 'Could not update the target price.'),
       });
   }
 
   remove(gameId: string): void {
+    this.error.set('');
     this.wishlistService.removeFromWishlist(gameId).subscribe({
       next: () => this.load(),
+      error: (err) => this.error.set(err?.error?.message || 'Could not remove the item.'),
     });
   }
 }

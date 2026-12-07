@@ -61,6 +61,40 @@ import { UserService } from '../../core/services/user.service';
         </form>
       </section>
 
+      <section class="gv-card">
+        <h2>Change Password</h2>
+        @if (passwordMessage()) {
+          <div class="alert-banner alert-success">{{ passwordMessage() }}</div>
+        }
+        @if (passwordError()) {
+          <div class="alert-banner alert-error">{{ passwordError() }}</div>
+        }
+        <form [formGroup]="passwordForm" (ngSubmit)="changePassword()" class="settings-form">
+          <div>
+            <label class="gv-label">Current Password</label>
+            <input type="password" class="gv-input" formControlName="currentPassword" />
+          </div>
+          <div>
+            <label class="gv-label">New Password (min 8 chars)</label>
+            <input type="password" class="gv-input" formControlName="newPassword" />
+          </div>
+          <div>
+            <label class="gv-label">Confirm New Password</label>
+            <input type="password" class="gv-input" formControlName="confirmPassword" />
+          </div>
+          @if (passwordForm.errors?.['mismatch'] && passwordForm.get('confirmPassword')?.touched) {
+            <div class="alert-banner alert-error">The new passwords do not match.</div>
+          }
+          <button
+            type="submit"
+            class="gv-btn gv-btn-secondary"
+            [disabled]="passwordForm.invalid || savingPassword()"
+          >
+            {{ savingPassword() ? 'Updating...' : 'Update Password' }}
+          </button>
+        </form>
+      </section>
+
       <section class="gv-card danger-zone">
         <h2>Danger Zone</h2>
         <p class="muted">
@@ -117,6 +151,9 @@ export class SettingsComponent implements OnInit {
   readonly confirmDelete = signal(false);
   readonly message = signal('');
   readonly error = signal('');
+  readonly savingPassword = signal(false);
+  readonly passwordMessage = signal('');
+  readonly passwordError = signal('');
 
   readonly form = this.fb.nonNullable.group({
     username: ['', [Validators.required, Validators.minLength(3)]],
@@ -124,6 +161,20 @@ export class SettingsComponent implements OnInit {
     preferredCurrency: ['USD'],
     profileVisibility: ['private' as 'private' | 'public'],
   });
+
+  readonly passwordForm = this.fb.nonNullable.group(
+    {
+      currentPassword: ['', [Validators.required]],
+      newPassword: ['', [Validators.required, Validators.minLength(8)]],
+      confirmPassword: ['', [Validators.required]],
+    },
+    {
+      validators: (group) =>
+        group.get('newPassword')?.value === group.get('confirmPassword')?.value
+          ? null
+          : { mismatch: true },
+    }
+  );
 
   ngOnInit(): void {
     const user = this.auth.currentUser();
@@ -168,5 +219,27 @@ export class SettingsComponent implements OnInit {
       next: () => void this.router.navigate(['/register']),
       error: (err) => this.error.set(err?.error?.message || 'Account deletion failed.'),
     });
+  }
+
+  changePassword(): void {
+    if (this.passwordForm.invalid || this.savingPassword()) return;
+    this.savingPassword.set(true);
+    this.passwordMessage.set('');
+    this.passwordError.set('');
+
+    const raw = this.passwordForm.getRawValue();
+    this.userService
+      .changePassword({ currentPassword: raw.currentPassword, newPassword: raw.newPassword })
+      .subscribe({
+        next: () => {
+          this.savingPassword.set(false);
+          this.passwordMessage.set('Password updated. Existing sessions stay signed in.');
+          this.passwordForm.reset();
+        },
+        error: (err) => {
+          this.savingPassword.set(false);
+          this.passwordError.set(err?.error?.message || 'Could not update the password.');
+        },
+      });
   }
 }

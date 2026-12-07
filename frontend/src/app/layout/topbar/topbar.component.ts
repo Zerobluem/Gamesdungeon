@@ -1,10 +1,11 @@
 import { Component, inject, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatIconModule } from '@angular/material/icon';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { GameDto } from '../../core/models/game.model';
 import { AuthService } from '../../core/services/auth.service';
 import { GameService } from '../../core/services/game.service';
+import { WishlistService } from '../../core/services/wishlist.service';
 
 @Component({
   selector: 'gv-topbar',
@@ -27,13 +28,29 @@ import { GameService } from '../../core/services/game.service';
             (ngModelChange)="onSearchInput($event)"
             (blur)="closeResultsDelayed()"
           />
-          @if (showResults() && results().length > 0) {
+          @if (showResults() && (results().length > 0 || externalResults().length > 0)) {
             <div class="search-dropdown">
               @for (g of results(); track g.id) {
                 <a [routerLink]="['/library', g.id]" class="search-item" (click)="clearSearch()">
                   <span class="s-title">{{ g.title }}</span>
                   <span class="s-meta">{{ g.genres.slice(0, 2).join(', ') || 'Game' }}</span>
                 </a>
+              }
+              @if (rawgConfigured() && externalResults().length > 0) {
+                <div class="search-section-label">External catalog (RAWG)</div>
+                @for (g of externalResults(); track g.rawgId) {
+                  <button
+                    type="button"
+                    class="search-item external"
+                    (click)="addExternalToWishlist(g.title)"
+                  >
+                    <span class="s-title">{{ g.title }}</span>
+                    <span class="s-meta">Add to wishlist</span>
+                  </button>
+                }
+              }
+              @if (searchMessage()) {
+                <div class="search-message">{{ searchMessage() }}</div>
               }
             </div>
           }
@@ -165,6 +182,28 @@ import { GameService } from '../../core/services/game.service';
         font-size: 0.75rem;
         color: #94a3b8;
       }
+      .search-section-label {
+        padding: 8px 14px 4px;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #64748b;
+      }
+      .search-item.external {
+        width: 100%;
+        background: transparent;
+        border: none;
+        border-bottom: 1px solid #222a36;
+        color: inherit;
+        font-family: inherit;
+        cursor: pointer;
+        text-align: left;
+      }
+      .search-message {
+        padding: 8px 14px;
+        font-size: 0.78rem;
+        color: #a5f3fc;
+      }
       .right {
         display: flex;
         align-items: center;
@@ -257,12 +296,17 @@ import { GameService } from '../../core/services/game.service';
 export class TopbarComponent {
   readonly auth = inject(AuthService);
   private readonly gameService = inject(GameService);
-  private readonly router = inject(Router);
+  private readonly wishlistService = inject(WishlistService);
 
   readonly toggleMenu = output<void>();
   readonly menuOpen = signal(false);
   readonly showResults = signal(false);
   readonly results = signal<GameDto[]>([]);
+  readonly externalResults = signal<
+    Array<{ rawgId: number; title: string; coverImage: string | null; genres: string[] }>
+  >([]);
+  readonly rawgConfigured = signal(false);
+  readonly searchMessage = signal('');
   searchTerm = '';
   private searchTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -270,6 +314,8 @@ export class TopbarComponent {
     if (this.searchTimer) clearTimeout(this.searchTimer);
     if (!term.trim()) {
       this.results.set([]);
+      this.externalResults.set([]);
+      this.searchMessage.set('');
       this.showResults.set(false);
       return;
     }
@@ -277,11 +323,31 @@ export class TopbarComponent {
       this.gameService.searchGames(term.trim()).subscribe({
         next: (res) => {
           this.results.set(res.local);
+          this.externalResults.set(res.external);
+          this.rawgConfigured.set(res.rawgConfigured);
           this.showResults.set(true);
         },
-        error: () => this.results.set([]),
+        error: (err) => {
+          this.results.set([]);
+          this.externalResults.set([]);
+          this.searchMessage.set(err?.error?.message || 'Search failed.');
+        },
       });
     }, 250);
+  }
+
+  addExternalToWishlist(title: string): void {
+    this.searchMessage.set('');
+    this.wishlistService
+      .addToWishlist({
+        title,
+        currency: this.auth.currentUser()?.preferredCurrency || 'USD',
+      })
+      .subscribe({
+        next: () => this.searchMessage.set(`"${title}" added to your wishlist.`),
+        error: (err) =>
+          this.searchMessage.set(err?.error?.message || 'Could not add to wishlist.'),
+      });
   }
 
   closeResultsDelayed(): void {
@@ -291,12 +357,13 @@ export class TopbarComponent {
   clearSearch(): void {
     this.searchTerm = '';
     this.results.set([]);
+    this.externalResults.set([]);
+    this.searchMessage.set('');
     this.showResults.set(false);
   }
 
   logout(): void {
     this.menuOpen.set(false);
     this.auth.logout();
-    void this.router.navigate(['/login']);
   }
 }

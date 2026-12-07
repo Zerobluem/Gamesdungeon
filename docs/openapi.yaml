@@ -107,3 +107,27 @@ paths:
       responses:
         '201':
           description: Added
+  /achievements:
+    get:
+      summary: Collection-wide achievement progress grouped by game
+      responses:
+        '200':
+          description: Achievement overview
+  /prices/diagnostics:
+    get:
+      summary: Pricing coverage, provider health, queue state and unmatched games
+      responses:
+        '200':
+          description: Pricing diagnostics
+  /prices/refresh-all:
+    post:
+      summary: Queue every owned game for background price enrichment
+      responses:
+        '200':
+          description: Number of games queued
+  /users/me/password:
+    put:
+      summary: Change the authenticated user's password
+      responses:
+        '200':
+          description: Password updated

@@ -5,6 +5,7 @@ import { epicUploadMiddleware } from '../middleware/upload.middleware.js';
 import { validateBody } from '../middleware/validate.middleware.js';
 import {
   epicConfirmImportSchema,
+  genericImportSchema,
   manualGameSchema,
   resolveDuplicateSchema,
   updateLibraryGameSchema,
@@ -19,7 +20,7 @@ router.get('/', controller.getLibrary);
 router.get('/duplicates', controller.getDuplicates);
 router.post('/duplicates/resolve', validateBody(resolveDuplicateSchema), controller.resolveDuplicate);
 
-router.post('/import', controller.importGeneric);
+router.post('/import', validateBody(genericImportSchema), controller.importGeneric);
 router.post('/import/epic/preview', epicUploadMiddleware.single('file'), controller.previewEpicImport);
 router.post('/import/epic', validateBody(epicConfirmImportSchema), controller.confirmEpicImport);
 router.post('/manual', validateBody(manualGameSchema), controller.addManual);

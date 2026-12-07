@@ -69,12 +69,21 @@ import { PlaytimePipe } from '../../../shared/pipes/playtime.pipe';
         <option value="played">Played</option>
         <option value="unplayed">Unplayed</option>
       </select>
-      <select class="gv-select" [(ngModel)]="sortBy" (ngModelChange)="onFilterChange()">
+      <select class="gv-select" [(ngModel)]="sortBy" (ngModelChange)="onSortByChange()">
         <option value="title">Sort: Title</option>
         <option value="playtime">Sort: Playtime</option>
         <option value="recent">Sort: Recent</option>
+        <option value="added">Sort: Recently Added</option>
+      </select>
+      <select class="gv-select" [(ngModel)]="sortDir" (ngModelChange)="onFilterChange()">
+        <option value="asc">Ascending</option>
+        <option value="desc">Descending</option>
       </select>
     </div>
+
+    @if (loadError()) {
+      <div class="alert-banner alert-error">{{ loadError() }}</div>
+    }
 
     @if (loading()) {
       <div class="gv-card">Loading library...</div>
@@ -236,7 +245,7 @@ import { PlaytimePipe } from '../../../shared/pipes/playtime.pipe';
       }
       .filters-bar {
         display: grid;
-        grid-template-columns: 1.6fr repeat(5, 1fr);
+        grid-template-columns: 1.6fr repeat(6, 1fr);
         gap: 10px;
         margin-bottom: 22px;
         padding: 14px;
@@ -398,6 +407,7 @@ export class LibraryListComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
 
   readonly loading = signal(true);
+  readonly loadError = signal('');
   readonly items = signal<UnifiedLibraryItem[]>([]);
   readonly total = signal(0);
   readonly page = signal(1);
@@ -414,6 +424,7 @@ export class LibraryListComponent implements OnInit {
   ownershipType = 'all';
   playedStatus = 'all';
   sortBy = 'title';
+  sortDir: 'asc' | 'desc' = 'asc';
 
   readonly manualForm = this.fb.group({
     title: ['', [Validators.required]],
@@ -437,6 +448,11 @@ export class LibraryListComponent implements OnInit {
     this.loadLibrary();
   }
 
+  onSortByChange(): void {
+    this.sortDir = this.sortBy === 'title' ? 'asc' : 'desc';
+    this.onFilterChange();
+  }
+
   changePage(nextPage: number): void {
     this.page.set(nextPage);
     this.loadLibrary();
@@ -444,6 +460,7 @@ export class LibraryListComponent implements OnInit {
 
   loadLibrary(): void {
     this.loading.set(true);
+    this.loadError.set('');
     this.libraryService
       .getLibrary({
         search: this.search,
@@ -452,7 +469,7 @@ export class LibraryListComponent implements OnInit {
         ownershipType: this.ownershipType,
         playedStatus: this.playedStatus,
         sortBy: this.sortBy,
-        sortDir: this.sortBy === 'playtime' || this.sortBy === 'recent' ? 'desc' : 'asc',
+        sortDir: this.sortDir,
         page: this.page(),
         pageSize: this.pageSize,
       })
@@ -463,7 +480,10 @@ export class LibraryListComponent implements OnInit {
           this.availableGenres.set(res.availableGenres);
           this.loading.set(false);
         },
-        error: () => this.loading.set(false),
+        error: (err) => {
+          this.loadError.set(err?.error?.message || 'Failed to load your library.');
+          this.loading.set(false);
+        },
       });
   }
 

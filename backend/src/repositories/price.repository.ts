@@ -1,6 +1,26 @@
 import { randomUUID } from 'node:crypto';
 import { DbClient, getDb } from '../config/database.js';
-import { CurrencyRateRow, GamePriceRow } from '../models/price.model.js';
+import { CurrencyRateRow, GamePriceRow, PriceStatus } from '../models/price.model.js';
+
+export interface UpsertGamePriceInput {
+  gameId: string;
+  store: string;
+  region?: string;
+  currency?: string;
+  currentPrice: number;
+  originalPrice: number;
+  discountPercentage: number;
+  priceUrl?: string | null;
+  source: GamePriceRow['source'];
+  matchConfidence?: number;
+  matchMethod?: string;
+  status?: PriceStatus;
+  providerGameRef?: string | null;
+}
+
+export interface RecentPriceRow extends GamePriceRow {
+  title: string;
+}
 
 export class PriceRepository {
   async findPricesForGame(gameId: string, db: DbClient = getDb()): Promise<GamePriceRow[]> {
@@ -19,20 +39,7 @@ export class PriceRepository {
     );
   }
 
-  async upsertGamePrice(
-    data: {
-      gameId: string;
-      store: string;
-      region?: string;
-      currency?: string;
-      currentPrice: number;
-      originalPrice: number;
-      discountPercentage: number;
-      priceUrl?: string | null;
-      source: GamePriceRow['source'];
-    },
-    db: DbClient = getDb()
-  ): Promise<void> {
+  async upsertGamePrice(data: UpsertGamePriceInput, db: DbClient = getDb()): Promise<void> {
     const region = data.region || 'US';
     const existing = await db.queryOne<GamePriceRow>(
       'SELECT * FROM game_prices WHERE game_id = ? AND store = ? AND region = ? LIMIT 1',
@@ -42,7 +49,8 @@ export class PriceRepository {
       await db.execute(
         `UPDATE game_prices
          SET currency = ?, current_price = ?, original_price = ?, discount_percentage = ?,
-             price_url = ?, source = ?, updated_at = CURRENT_TIMESTAMP
+             price_url = ?, source = ?, match_confidence = ?, match_method = ?, status = ?,
+             provider_game_ref = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
         [
           data.currency || 'USD',
@@ -51,6 +59,10 @@ export class PriceRepository {
           data.discountPercentage,
           data.priceUrl ?? null,
           data.source,
+          data.matchConfidence ?? 1,
+          data.matchMethod ?? 'legacy',
+          data.status ?? 'available',
+          data.providerGameRef ?? null,
           existing.id,
         ]
       );
@@ -59,8 +71,9 @@ export class PriceRepository {
 
     await db.execute(
       `INSERT INTO game_prices
-       (id, game_id, store, region, currency, current_price, original_price, discount_percentage, price_url, source)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, game_id, store, region, currency, current_price, original_price, discount_percentage,
+        price_url, source, match_confidence, match_method, status, provider_game_ref)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         randomUUID(),
         data.gameId,
@@ -72,7 +85,60 @@ export class PriceRepository {
         data.discountPercentage,
         data.priceUrl ?? null,
         data.source,
+        data.matchConfidence ?? 1,
+        data.matchMethod ?? 'legacy',
+        data.status ?? 'available',
+        data.providerGameRef ?? null,
       ]
+    );
+  }
+
+  async getStatusCountsForUser(
+    userId: string,
+    db: DbClient = getDb()
+  ): Promise<Array<{ status: string; count: number }>> {
+    return db.query<{ status: string; count: number }>(
+      `SELECT gp.status, COUNT(*) AS count
+       FROM game_prices gp
+       WHERE gp.game_id IN (SELECT DISTINCT game_id FROM user_games WHERE user_id = ?)
+       GROUP BY gp.status`,
+      [userId]
+    );
+  }
+
+  async countPricedGamesForUser(
+    userId: string,
+    minConfidence: number,
+    db: DbClient = getDb()
+  ): Promise<number> {
+    const row = await db.queryOne<{ count: number }>(
+      `SELECT COUNT(DISTINCT gp.game_id) AS count
+       FROM game_prices gp
+       WHERE gp.game_id IN (SELECT DISTINCT game_id FROM user_games WHERE user_id = ?)
+         AND gp.status IN ('available', 'free_to_play')
+         AND gp.currency = 'USD'
+         AND gp.match_confidence >= ?`,
+      [userId, minConfidence]
+    );
+    return Number(row?.count ?? 0);
+  }
+
+  async getRecentPricesForUser(
+    userId: string,
+    limit = 25,
+    db: DbClient = getDb()
+  ): Promise<RecentPriceRow[]> {
+    return db.query<RecentPriceRow>(
+      `SELECT DISTINCT gp.id, gp.game_id, gp.store, gp.region, gp.currency, gp.current_price,
+              gp.original_price, gp.discount_percentage, gp.price_url, gp.source,
+              gp.match_confidence, gp.match_method, gp.status, gp.provider_game_ref,
+              gp.updated_at, g.title
+       FROM game_prices gp
+       INNER JOIN games g ON g.id = gp.game_id
+       WHERE gp.game_id IN (SELECT DISTINCT game_id FROM user_games WHERE user_id = ?)
+       ORDER BY gp.updated_at DESC, gp.id DESC
+       LIMIT ?`,
+      [userId, limit]
     );
   }
 

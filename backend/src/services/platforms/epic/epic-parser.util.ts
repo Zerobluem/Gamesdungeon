@@ -36,7 +36,15 @@ function parsePlaytimeMinutes(row: Record<string, unknown>): number | null {
 
 function extractEntryFromObject(obj: Record<string, unknown>, index: number): GameImport | null {
   const rawTitle =
-    obj.title ?? obj.Title ?? obj.name ?? obj.Name ?? obj.game ?? obj.Game ?? obj.appTitle;
+    obj.title ??
+    obj.Title ??
+    obj.name ??
+    obj.Name ??
+    obj.game ??
+    obj.Game ??
+    obj.appTitle ??
+    obj.gameName ??
+    obj.game_name;
   if (typeof rawTitle !== 'string' || !rawTitle.trim()) return null;
 
   const title = rawTitle.trim().slice(0, 255);
@@ -67,8 +75,70 @@ function extractEntryFromObject(obj: Record<string, unknown>, index: number): Ga
   };
 }
 
+function extractEntriesFromOrders(parsed: Record<string, unknown>): GameImport[] {
+  const orders = parsed.orders;
+  if (!Array.isArray(orders)) return [];
+
+  const entries: GameImport[] = [];
+  orders.forEach((order, orderIndex) => {
+    if (!order || typeof order !== 'object') return;
+    const orderObj = order as Record<string, unknown>;
+    const items = orderObj.items;
+    if (!Array.isArray(items)) return;
+
+    const rawDate = orderObj.date ?? orderObj.purchaseDate ?? orderObj.acquiredAt;
+    const acquiredAt =
+      typeof rawDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawDate.trim())
+        ? rawDate.trim().slice(0, 10)
+        : null;
+
+    items.forEach((item, itemIndex) => {
+      if (!item || typeof item !== 'object') return;
+      const itemObj = item as Record<string, unknown>;
+      const rawTitle = itemObj.name ?? itemObj.title;
+      if (typeof rawTitle !== 'string' || !rawTitle.trim()) return;
+
+      const externalId = String(
+        itemObj.offerId ??
+          itemObj.catalogItemId ??
+          itemObj.namespace ??
+          `epic_order_${orderIndex}_${itemIndex}`
+      );
+      const isFree = Boolean(itemObj.isFree ?? orderObj.isFree);
+
+      entries.push({
+        externalId,
+        title: rawTitle.trim().slice(0, 255),
+        platform: 'epic',
+        // Epic order exports do not contain playtime; never invent it.
+        playtimeMinutes: null,
+        ownershipType: isFree ? 'free_giveaway' : 'purchased',
+        installationStatus: 'unknown',
+        acquiredAt,
+        metadata: { importedFrom: 'epic_orders' },
+      });
+    });
+  });
+
+  // The same game can appear in several orders; keep one entry per external id
+  // with the earliest acquisition date.
+  const byExternalId = new Map<string, GameImport>();
+  for (const entry of entries) {
+    const existing = byExternalId.get(entry.externalId);
+    if (!existing) {
+      byExternalId.set(entry.externalId, entry);
+    } else if (entry.acquiredAt && (!existing.acquiredAt || entry.acquiredAt < existing.acquiredAt)) {
+      byExternalId.set(entry.externalId, { ...existing, acquiredAt: entry.acquiredAt });
+    }
+  }
+  return [...byExternalId.values()];
+}
+
 export function parseEpicFile(buffer: Buffer, filename: string): GameImport[] {
-  const text = buffer.toString('utf8').trim();
+  const text = buffer
+    .toString('utf8')
+    .replace(/^\uFEFF/, '')
+    .trim();
   if (!text) {
     throw new AppError(400, 'EMPTY_IMPORT_FILE', 'The uploaded Epic library file is empty.');
   }
@@ -89,9 +159,14 @@ export function parseEpicFile(buffer: Buffer, filename: string): GameImport[] {
       list = parsed;
     } else if (parsed && typeof parsed === 'object') {
       const obj = parsed as Record<string, unknown>;
-      const candidate = obj.games ?? obj.library ?? obj.items ?? obj.data;
+      const candidate =
+        obj.games ?? obj.library ?? obj.items ?? obj.data ?? obj.records ?? obj.entitlements;
       if (Array.isArray(candidate)) {
         list = candidate;
+      } else {
+        // Epic order-history exports ({ schemaVersion, orders: [{ items }] }).
+        const orders = extractEntriesFromOrders(obj);
+        if (orders.length > 0) return orders;
       }
     }
 

@@ -1,6 +1,0 @@
-{
-  "name": "GameVault",
-  "description": "Cross-platform gaming collection management and intelligence platform built with Angular, Express, and MySQL 8.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

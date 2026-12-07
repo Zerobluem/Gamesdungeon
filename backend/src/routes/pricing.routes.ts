@@ -9,6 +9,8 @@ router.use(authMiddleware);
 router.get('/collection', controller.getCollectionValuation);
 router.get('/deals', controller.getDeals);
 router.get('/currency', controller.getCurrency);
+router.get('/diagnostics', controller.getDiagnostics);
+router.post('/refresh-all', controller.refreshAll);
 router.get('/:gameId', controller.getGamePrices);
 
 export default router;

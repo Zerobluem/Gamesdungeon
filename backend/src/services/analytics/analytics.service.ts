@@ -5,6 +5,12 @@ import { SyncHistoryRepository } from '../../repositories/sync-history.repositor
 import { parseGenresJson } from '../games/game-catalog.service.js';
 import { PricingService } from '../pricing/pricing.service.js';
 
+export function toComparableTimestamp(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (value instanceof Date) return value.toISOString();
+  return String(value);
+}
+
 export class AnalyticsService {
   constructor(
     private readonly libraryRepo = new LibraryRepository(),
@@ -304,8 +310,10 @@ export class AnalyticsService {
     }
 
     oldestUnplayed.sort((a, b) => {
-      const dA = a.releaseDate || a.importedAt;
-      const dB = b.releaseDate || b.importedAt;
+      // MySQL returns DATE/TIMESTAMP columns as Date objects, the embedded
+      // driver returns strings: normalize before comparing.
+      const dA = toComparableTimestamp(a.releaseDate || a.importedAt);
+      const dB = toComparableTimestamp(b.releaseDate || b.importedAt);
       return dA.localeCompare(dB);
     });
 

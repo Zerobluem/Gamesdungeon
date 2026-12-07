@@ -43,4 +43,10 @@ export class UserService {
       .get<ApiResponse<UserStatistics>>(`${this.baseUrl}/me/statistics`)
       .pipe(map((res) => res.data));
   }
+
+  changePassword(payload: { currentPassword: string; newPassword: string }): Observable<void> {
+    return this.http
+      .put<ApiResponse<null>>(`${this.baseUrl}/me/password`, payload)
+      .pipe(map(() => undefined));
+  }
 }

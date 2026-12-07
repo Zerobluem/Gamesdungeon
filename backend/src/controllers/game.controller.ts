@@ -43,7 +43,11 @@ export class GameController {
 
   updateMetadata = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      const game = await this.catalogService.updateGameMetadataManually(String(req.params.id), req.body);
+      const game = await this.catalogService.updateGameMetadataManually(
+        req.user!.id,
+        String(req.params.id),
+        req.body
+      );
       res.json({ success: true, message: 'Game metadata updated.', data: { game } });
     } catch (err) {
       next(err);

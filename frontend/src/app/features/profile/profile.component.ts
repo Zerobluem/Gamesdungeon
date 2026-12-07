@@ -21,6 +21,10 @@ import { PlaytimePipe } from '../../shared/pipes/playtime.pipe';
       <a routerLink="/settings" class="gv-btn gv-btn-ghost">Edit Settings</a>
     </div>
 
+    @if (error()) {
+      <div class="alert-banner alert-error">{{ error() }}</div>
+    }
+
     @if (auth.currentUser(); as user) {
       <div class="gv-card profile-banner">
         <div class="big-avatar">
@@ -127,10 +131,12 @@ export class ProfileComponent implements OnInit {
   private readonly userService = inject(UserService);
 
   readonly stats = signal<UserStatistics | null>(null);
+  readonly error = signal('');
 
   ngOnInit(): void {
     this.userService.getStatistics().subscribe({
       next: (s) => this.stats.set(s),
+      error: (err) => this.error.set(err?.error?.message || 'Failed to load your statistics.'),
     });
   }
 }

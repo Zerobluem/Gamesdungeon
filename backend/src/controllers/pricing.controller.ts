@@ -1,8 +1,12 @@
 import { NextFunction, Request, Response } from 'express';
+import { PricingEngineService } from '../services/pricing/engine/pricing-engine.service.js';
 import { PricingService } from '../services/pricing/pricing.service.js';
 
 export class PricingController {
-  constructor(private readonly pricingService = new PricingService()) {}
+  constructor(
+    private readonly pricingService = new PricingService(),
+    private readonly pricingEngine = new PricingEngineService()
+  ) {}
 
   getGamePrices = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
@@ -45,6 +49,30 @@ export class PricingController {
         success: true,
         message: 'Currency conversion info retrieved.',
         data: { conversion, supportedCurrencies: supported },
+      });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  getDiagnostics = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const data = await this.pricingEngine.getDiagnostics(req.user!.id);
+      res.json({ success: true, message: 'Pricing diagnostics retrieved.', data });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  refreshAll = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const queued = await this.pricingEngine.enqueueUserLibrary(req.user!.id, {
+        requeueCompleted: true,
+      });
+      res.json({
+        success: true,
+        message: `Queued ${queued} game(s) for background price enrichment.`,
+        data: { queued },
       });
     } catch (err) {
       next(err);

@@ -6,6 +6,7 @@ import { EpicPreviewItem } from '../../core/models/library.model';
 import { PlatformStatus, PlatformsOverview } from '../../core/models/platform.model';
 import { LibraryService } from '../../core/services/library.service';
 import { PlatformService } from '../../core/services/platform.service';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'gv-platforms',
@@ -26,6 +27,10 @@ import { PlatformService } from '../../core/services/platform.service';
       </div>
     }
 
+    @if (loadError()) {
+      <div class="alert-banner alert-error">{{ loadError() }}</div>
+    }
+
     @if (overview(); as ov) {
       <div class="platforms-grid">
         <!-- STEAM CARD -->
@@ -43,7 +48,11 @@ import { PlatformService } from '../../core/services/platform.service';
 
             @if (!ov.steamApiConfigured) {
               <div class="alert-banner alert-warning">
-                Server STEAM_API_KEY is not configured. OpenID account linking works, while library sync requires a Steam Web API key in server environment secrets.
+                <mat-icon>warning</mat-icon>
+                <span>
+                  Server STEAM_API_KEY is not configured. OpenID account linking works, while library sync requires a Steam Web API key in server environment secrets.
+                  <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noopener">Get a Steam Web API key</a>
+                </span>
               </div>
             }
 
@@ -323,14 +332,19 @@ export class PlatformsComponent implements OnInit, OnDestroy {
   private readonly libraryService = inject(LibraryService);
 
   readonly overview = signal<PlatformsOverview | null>(null);
+  readonly loadError = signal('');
   readonly syncingSteam = signal(false);
   readonly confirmingEpic = signal(false);
   readonly epicPreview = signal<EpicPreviewItem[]>([]);
   readonly bannerMessage = signal('');
   readonly bannerType = signal<'success' | 'warning' | 'error'>('success');
 
+  private readonly expectedOrigin = environment.apiOrigin || window.location.origin;
+
   private readonly messageHandler = (event: MessageEvent) => {
-    if (!event.origin.endsWith('.run.app') && !event.origin.includes('localhost')) {
+    // The Steam OpenID bridge page is served by the API origin; only trust
+    // messages that come from exactly that origin.
+    if (event.origin !== this.expectedOrigin) {
       return;
     }
     if (event.data?.type === 'STEAM_AUTH_SUCCESS') {
@@ -353,8 +367,11 @@ export class PlatformsComponent implements OnInit, OnDestroy {
   }
 
   loadPlatforms(): void {
+    this.loadError.set('');
     this.platformService.getPlatforms().subscribe({
       next: (res) => this.overview.set(res),
+      error: (err) =>
+        this.loadError.set(err?.error?.message || 'Failed to load platform statuses.'),
     });
   }
 
