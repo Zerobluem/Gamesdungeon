@@ -1,8 +1,15 @@
 import { NextFunction, Request, Response } from 'express';
 import { env } from '../config/env.js';
-import { AuthService } from '../services/auth/auth.service.js';
+import { CSRF_COOKIE } from '../config/constants.js';
+import { AuthService, parseDurationMs } from '../services/auth/auth.service.js';
 import { PlatformIntegrationService } from '../services/platforms/platform-integration.service.js';
 import { SteamOpenIdService } from '../services/platforms/steam/steam-openid.service.js';
+import { parseCookieHeader } from '../utils/cookies.js';
+import {
+  clearSessionCookies,
+  ensureCsrfCookie,
+  setSessionCookies,
+} from '../utils/session-cookies.js';
 
 function escapeHtml(str: string): string {
   return str
@@ -23,10 +30,15 @@ export class AuthController {
   register = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const result = await this.authService.register(req.body);
+      setSessionCookies(res, result);
       res.status(201).json({
         success: true,
         message: 'Account created successfully.',
-        data: result,
+        data: {
+          user: result.user,
+          // Bearer tokens are only returned to explicit non-browser clients.
+          ...(req.headers['x-session-mode'] === 'bearer' ? { token: result.token } : {}),
+        },
       });
     } catch (err) {
       next(err);
@@ -36,27 +48,41 @@ export class AuthController {
   login = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const result = await this.authService.login(req.body);
+      setSessionCookies(res, result);
       res.json({
         success: true,
         message: 'Signed in successfully.',
-        data: result,
+        data: {
+          user: result.user,
+          ...(req.headers['x-session-mode'] === 'bearer' ? { token: result.token } : {}),
+        },
       });
     } catch (err) {
       next(err);
     }
   };
 
-  logout = (_req: Request, res: Response): void => {
-    res.json({
-      success: true,
-      message: 'Signed out successfully.',
-      data: null,
-    });
+  logout = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      await this.authService.logout(req.sessionId);
+      clearSessionCookies(res);
+      res.json({
+        success: true,
+        message: 'Signed out successfully.',
+        data: null,
+      });
+    } catch (err) {
+      next(err);
+    }
   };
 
   me = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       const user = await this.authService.getMe(req.user!.id);
+      const cookies = parseCookieHeader(req.headers.cookie);
+      if (!cookies[CSRF_COOKIE]) {
+        ensureCsrfCookie(res, parseDurationMs(env.JWT_EXPIRES_IN));
+      }
       res.json({
         success: true,
         message: 'Authenticated profile retrieved.',

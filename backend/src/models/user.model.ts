@@ -19,3 +19,11 @@ export interface UserPublic {
   profileVisibility: 'private' | 'public';
   createdAt: string;
 }
+
+export interface UserSessionRow {
+  id: string;
+  user_id: string;
+  created_at: string;
+  expires_at: number;
+  revoked_at: string | null;
+}

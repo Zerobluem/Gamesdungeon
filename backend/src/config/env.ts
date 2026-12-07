@@ -41,6 +41,9 @@ export const env = {
 
   JWT_SECRET: resolveJwtSecret(),
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN?.trim() || '7d',
+  COOKIE_SECURE: process.env.COOKIE_SECURE
+    ? process.env.COOKIE_SECURE === 'true'
+    : process.env.NODE_ENV === 'production',
 
   STEAM_API_KEY: process.env.STEAM_API_KEY?.trim() || '',
   STEAM_OPENID_RETURN_URL: process.env.STEAM_OPENID_RETURN_URL?.trim() || '',

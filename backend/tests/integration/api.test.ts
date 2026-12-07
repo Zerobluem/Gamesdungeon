@@ -21,27 +21,36 @@ describe('GameVault REST API Integration', () => {
     const unauth = await request(app).get('/api/library');
     expect(unauth.status).toBe(401);
 
-    const regA = await request(app).post('/api/auth/register').send({
-      username: 'alice_gamer',
-      email: 'alice@example.com',
-      password: 'Password123!',
-    });
+    const regA = await request(app)
+      .post('/api/auth/register')
+      .set('X-Session-Mode', 'bearer')
+      .send({
+        username: 'alice_gamer',
+        email: 'alice@example.com',
+        password: 'Password123!',
+      });
     expect(regA.status).toBe(201);
     expect(regA.body.success).toBe(true);
     expect(regA.body.data.token).toBeTruthy();
 
-    const loginA = await request(app).post('/api/auth/login').send({
-      email: 'alice@example.com',
-      password: 'Password123!',
-    });
+    const loginA = await request(app)
+      .post('/api/auth/login')
+      .set('X-Session-Mode', 'bearer')
+      .send({
+        email: 'alice@example.com',
+        password: 'Password123!',
+      });
     expect(loginA.status).toBe(200);
     userAToken = loginA.body.data.token;
 
-    const regB = await request(app).post('/api/auth/register').send({
-      username: 'bob_gamer',
-      email: 'bob@example.com',
-      password: 'Password123!',
-    });
+    const regB = await request(app)
+      .post('/api/auth/register')
+      .set('X-Session-Mode', 'bearer')
+      .send({
+        username: 'bob_gamer',
+        email: 'bob@example.com',
+        password: 'Password123!',
+      });
     expect(regB.status).toBe(201);
     userBToken = regB.body.data.token;
   });
@@ -179,11 +188,14 @@ describe('GameVault REST API Integration', () => {
   });
 
   it('rejects tokens belonging to deleted accounts', async () => {
-    const registered = await request(app).post('/api/auth/register').send({
-      username: 'temp_user',
-      email: 'temp@example.com',
-      password: 'Password123!',
-    });
+    const registered = await request(app)
+      .post('/api/auth/register')
+      .set('X-Session-Mode', 'bearer')
+      .send({
+        username: 'temp_user',
+        email: 'temp@example.com',
+        password: 'Password123!',
+      });
     expect(registered.status).toBe(201);
     const token = registered.body.data.token;
 
@@ -322,6 +334,7 @@ describe('GameVault REST API Integration', () => {
 
     const newLogin = await request(app)
       .post('/api/auth/login')
+      .set('X-Session-Mode', 'bearer')
       .send({ email: 'alice@example.com', password: 'NewPassword123!' });
     expect(newLogin.status).toBe(200);
     userAToken = newLogin.body.data.token;

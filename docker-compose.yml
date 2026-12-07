@@ -36,6 +36,8 @@ services:
       DATABASE_USER: gamevault_user
       DATABASE_PASSWORD: gamevault_password
       JWT_SECRET: change-me-before-deploying
+      # Local compose runs over plain HTTP; set to true behind HTTPS.
+      COOKIE_SECURE: "false"
     ports:
       - "4000:4000"
     volumes:

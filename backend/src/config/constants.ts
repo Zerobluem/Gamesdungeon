@@ -19,6 +19,9 @@ export const CURRENCY_CACHE_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 export const METADATA_CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 export const PRICE_MIN_CONFIDENCE = env.PRICING_MIN_CONFIDENCE;
 
+export const SESSION_COOKIE = 'gv_session';
+export const CSRF_COOKIE = 'gv_csrf';
+
 export const SUPPORTED_CURRENCIES = [
   'USD',
   'EUR',

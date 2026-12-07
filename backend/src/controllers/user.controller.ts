@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { UserService } from '../services/users/user.service.js';
+import { clearSessionCookies } from '../utils/session-cookies.js';
 
 export class UserController {
   constructor(private readonly userService = new UserService()) {}
@@ -25,6 +26,7 @@ export class UserController {
   deleteMe = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
       await this.userService.deleteAccount(req.user!.id);
+      clearSessionCookies(res);
       res.json({ success: true, message: 'Account deleted permanently.', data: null });
     } catch (err) {
       next(err);
@@ -42,7 +44,7 @@ export class UserController {
 
   changePassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      await this.userService.changePassword(req.user!.id, req.body);
+      await this.userService.changePassword(req.user!.id, req.sessionId, req.body);
       res.json({ success: true, message: 'Password updated successfully.', data: null });
     } catch (err) {
       next(err);
