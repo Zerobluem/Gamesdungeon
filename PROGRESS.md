@@ -147,3 +147,25 @@ npm run build          # Angular production build + backend typecheck
 - Pricing "needs review" entries are listed but there is no accept/reject action yet.
 - No frontend unit test runner exists (documented trade-off).
 - The ~$20,000 aggregate Epic valuation mentioned by the user is not present in this repository; no code path distributes aggregates across games.
+
+---
+
+# Production Readiness Pass (independent verification)
+
+## PR Phase 1 — Repository and Git integrity audit ✅ COMPLETE
+- **State:** on `chore/deployment` (`a0fa774`), clean working tree, remote `origin` → GitHub.
+- **Chain verified:** `main → chore/reproducible-setup → fix/auth-session-hardening → fix/authorization-integrity → perf/scalable-queries-and-jobs → feat/feature-completion → feat/pricing-engine → test/ci-quality-gates → chore/deployment` (every link is an ancestor; `chore/deployment..main` is empty).
+- No stashes, tags or unreachable commits; `main` remains at `13859eb`.
+- Re-ran `npm run lint`, `npm test` (37/37) and `npm run build` on the latest branch: all pass.
+- No discrepancies found.
+
+## PR Phase 2 — Authentication and session security ✅ COMPLETE
+- **Branch:** `fix/session-cookies`
+- **Commit:** `6185320` fix(auth): migrate to HttpOnly cookie sessions with revocation and CSRF
+- **Changes**
+  - HttpOnly `gv_session` cookie (SameSite=Lax, Secure configurable) replaces localStorage; readable `gv_csrf` cookie + `X-CSRF-Token` header implement double-submit CSRF with timing-safe comparison.
+  - `user_sessions` table (migration 004): JWTs carry a session id checked on every request. Logout revokes the session; password change revokes all other sessions; account deletion cascades.
+  - Bearer auth kept for API clients (`X-Session-Mode: bearer`); browsers never receive the JWT in the response body.
+  - Angular restores the session through `/auth/me` at startup; the interceptor sends credentials and the CSRF header.
+- **Verification:** backend typecheck ✅; **43/43 tests** (6 new: cookie flags, CSRF enforcement, logout revocation, deleted account, expired session, password-change revocation) ✅; frontend typecheck + production build ✅; live PowerShell session flow (register → me → 403 no CSRF → 201 with CSRF → logout → 401) ✅.
+
