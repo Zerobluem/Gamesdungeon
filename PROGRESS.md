@@ -1,8 +1,8 @@
 # GameVault Implementation Progress
 
 Last updated: 2026-12-07
-Working branch chain: `main` → `chore/reproducible-setup` → (next phases branched from the previous phase).
-Nothing is pushed to `main`; every phase lives on its own branch.
+Working branch chain: `main` → `chore/reproducible-setup` → … → `chore/deployment` → `fix/session-cookies` → `verify/mysql8` → `verify/pricing-engine` → `review/frontend`.
+Nothing is pushed to `main`; every phase lives on its own branch. `review/frontend` is pushed for CI only.
 
 ## Verification commands (run after each phase)
 ```
@@ -185,8 +185,7 @@ npm run build          # Angular production build + backend typecheck
 - **MySQL vs embedded:** identical API-level outcomes for all shared workflows; the three differences above were MySQL-specific and are fixed. The MySQL suite is env-gated (`MYSQL_VERIFY=1`), 6/6 passing.
 - **Not verified:** Steam OpenID against the real Steam service (needs interactive credentials).
 
-## PR Phase 4 — Pricing engine validation ✅ COMPLETE
-- **Branch:** `verify/pricing-engine`
+## PR Phase 4 — Pricing engine validation ✅ COMPLETE- **Branch:** `verify/pricing-engine`
 - **Commit:** `ade870b` feat(pricing): validate providers live and at 1,000-game scale
 - **Provider fixes from live verification:** CheapShark required a descriptive `User-Agent` (now sent by all providers); CheapShark store de-duplication happened before confidence filtering (moved after).
 - **1,000-game dataset metrics** (base games, editions, remasters, DLC, bundles, F2P, delisted, no-match, ambiguous):
@@ -211,5 +210,42 @@ npm run build          # Angular production build + backend typecheck
 - **Other verification:** existing prices survive a total provider outage ✅; queue jobs survive a MySQL restart ✅; currency conversion and fallback ✅.
 - **Live providers:** EGDATA and CheapShark verified against the real APIs (Hades: $19.99 and $24.99, 99% confidence). ITAD parsing is unit-tested but **not live-verified** (no API key).
 - **~$20,000 investigation:** Epic exports exist in Downloads (`My_Epic_Games_Library.csv`, 1,021 titles; order-history JSON, 1,021 items, all free). The nominal list value of the 743 priced free items sums to **$19,986.77**, while the amount actually paid is **$0**. It is a nominal value of free giveaways, not a market valuation, and it is not stored in the repository. The exports were read only and nothing was distributed.
+
+## PR Phase 5 — Frontend quality and functionality ✅ COMPLETE
+- **Branch:** `review/frontend`
+- **Commit:** `7e32e83` fix(ui): verify the Angular app in a real browser and close gaps
+- **Verified in Chromium** (912×670 responsive breakpoint against the live Express server): register, dashboard, library (manual add modal, genre filter), game detail, wishlist add, pricing diagnostics, platforms, analytics, achievements, profile, settings save, logout, route-guard redirect, re-login, refresh persistence. **Zero console errors** on every page; the Material icon font is applied and loaded.
+- **Fixes:** startup `/auth/me` probe skipped when no session hint exists (removed the anonymous 401); EGDATA minor-unit conversion (Hades II `2999` → $29.99, previously stored as $2,999); frontend vitest setup for the pure pipes (4 tests) wired into root `npm test` and CI.
+- **Not verified:** desktop-width layout (the browser tool has no viewport override); mobile/tablet CSS breakpoint exercised.
+
+## PR Phase 6 — Docker and deployment verification ✅ COMPLETE
+- **Branch:** `review/frontend` (compose fix `76650d3`)
+- **Docker Desktop was started via `docker desktop start`; daemon 29.8.1.** `docker compose build app` built `gamesdungeon-app` (315 MB) and `docker compose up -d` ran MySQL 8.0 + the app.
+- **Verified:** both containers healthy; app logs show `Connected to MySQL 8 at mysql:3306/gamevault`; all four migrations present in `gamevault.schema_migrations` and 17 tables; `/api/health` reports `driver=mysql`; the Angular SPA is served by Express; register/manual-add/login work; data and the cookie session survive `docker compose restart app` **and** a full `down`/`up` recreation; `docker stop` logs `[GameVault] SIGTERM received, shutting down.` and restart recovers; the image environment contains no secrets, no `.env` files are inside the image, and image history contains no secret values.
+- **Compose fix:** `DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL=true` for the local plain-TCP MySQL (or use TLS in production).
+
+## PR Phase 7 — CI/CD verification ✅ COMPLETE
+- **Branch:** `review/frontend`
+- **Commit:** `b062ea2` test(ci): run the MySQL verification suite in GitHub Actions (workflow already added in Phase 6 of the previous pass, `875af68`)
+- **GitHub Actions actually executed:** branch `review/frontend` was pushed (never `main`), run [47751966813](https://github.com/Zerobluem/Gamesdungeon/actions/runs/47751966813) concluded **success** for both jobs:
+  - `Typecheck, test and build` — success
+  - `MySQL 8 migrations and workflows` (mysql:8.0 service) — success
+- The workflow installs reproducibly (`npm ci` in all three workspaces), runs typechecks, backend + frontend tests, the Angular production build, the compiled backend build and the MySQL integration suite.
+
+## PR Phase 8 — Final audit and merge preparation ✅ COMPLETE
+- Clean installation: removed all `node_modules`, reinstalled with `npm ci` (root/backend/frontend) ✅
+- `npm test`: backend **48 passed / 7 gated-skipped**, frontend **4 passed** ✅
+- `npm run lint` ✅, `npm run build` ✅
+- MySQL suite re-run against a fresh database on the isolated MySQL 8.4.7 instance: **6/6** ✅
+- Only `.env.example` files are tracked; no database files, API keys or Epic exports are committed; no hard-coded production secrets found ✅
+- 118 files changed vs `main`, working tree clean ✅
+
+## Final remaining limitations
+- ITAD live calls are not verified (no `ITAD_API_KEY` in this environment); parsing is unit-tested.
+- Steam OpenID linking against the real Steam service is not verified (needs interactive credentials).
+- The desktop-width frontend layout is not browser-tested (no viewport override in the browser tool).
+- JWT-in-cookie sessions use `SameSite=Lax` + double-submit CSRF; a stricter same-site/HTTPS-only deployment is recommended for production.
+- The `~$20k` Epic figure is a nominal value of free giveaways, explained above; no aggregate exists in the repository.
+
 
 

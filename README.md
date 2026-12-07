@@ -85,6 +85,12 @@ Matching uses normalized titles, edition awareness, external IDs and confidence 
 
 Relevant environment variables: `EGDATA_API_BASE_URL`, `ITAD_API_KEY`, `PRICING_REGION`, `PRICING_MIN_CONFIDENCE`.
 
+## Security
+- Browser sessions use an **HttpOnly, SameSite=Lax cookie** backed by a server-side session row; logout, password changes and account deletion revoke sessions.
+- Cookie-authenticated mutations require a **CSRF** header (double-submit token). Bearer tokens remain available for API clients.
+- Set `COOKIE_SECURE=true` (the default when `NODE_ENV=production`) and serve over HTTPS in production.
+- `JWT_SECRET` is required in production; the backend refuses to start without it.
+
 ## Continuous Integration
 `.github/workflows/ci.yml` runs typechecks, backend tests and the production build on every push and pull request.
 
