@@ -20,7 +20,7 @@ const STORE_NAMES: Record<string, string> = {
 };
 
 export class CheapSharkClient {
-  private readonly throttler = new RequestThrottler(250);
+  private readonly throttler = new RequestThrottler(env.CHEAPSHARK_MIN_INTERVAL_MS);
 
   async findDealsByTitle(title: string): Promise<CheapSharkDealResult[]> {
     if (!title.trim()) return [];

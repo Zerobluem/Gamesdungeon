@@ -1,7 +1,6 @@
 import { env } from '../../../../config/env.js';
 import { USER_AGENT } from '../../../../config/constants.js';
-import { RequestThrottler } from '../../../../utils/throttle.js';
-import { axiosGet, describeHttpError, HttpGet, withProviderRetry } from '../http.js';
+import { RequestThrottler } from '../../../../utils/throttle.js';import { axiosGet, describeHttpError, HttpGet, withProviderRetry } from '../http.js';
 import { scoreTitleMatch } from '../match-confidence.js';
 import { PriceQuote, PricingGame, PricingProvider, ProviderLookupResult } from '../types.js';
 
@@ -31,7 +30,7 @@ interface EgdataSearchResponse {
 
 export class EgdataProvider implements PricingProvider {
   readonly name = 'egdata' as const;
-  private readonly throttler = new RequestThrottler(300);
+  private readonly throttler = new RequestThrottler(env.EGDATA_MIN_INTERVAL_MS);
 
   constructor(
     private readonly httpGet: HttpGet = axiosGet,

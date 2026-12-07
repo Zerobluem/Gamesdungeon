@@ -1,6 +1,6 @@
 import { env } from '../../../../config/env.js';
 import { USER_AGENT } from '../../../../config/constants.js';
-import { RequestThrottler } from '../../../../utils/throttle.js';
+import { SlidingWindowRateLimiter } from '../../../../utils/throttle.js';
 import {
   axiosGet,
   axiosPost,
@@ -39,14 +39,18 @@ interface ItadPriceEntry {
 
 export class ItadProvider implements PricingProvider {
   readonly name = 'itad' as const;
-  private readonly throttler = new RequestThrottler(250);
 
   constructor(
     private readonly httpGet: HttpGet = axiosGet,
     private readonly httpPost: HttpPost = axiosPost,
     private readonly apiKey: string = env.ITAD_API_KEY,
     private readonly baseUrl = 'https://api.isthereanydeal.com',
-    private readonly minConfidence: number = env.PRICING_MIN_CONFIDENCE
+    private readonly minConfidence: number = env.PRICING_MIN_CONFIDENCE,
+    // ITAD documents 1000 requests per 5 minutes (window-based throttling).
+    private readonly limiter: SlidingWindowRateLimiter = new SlidingWindowRateLimiter(
+      env.ITAD_RATE_LIMIT_MAX,
+      env.ITAD_RATE_LIMIT_WINDOW_MS
+    )
   ) {}
 
   isConfigured(): boolean {
@@ -60,7 +64,7 @@ export class ItadProvider implements PricingProvider {
 
     try {
       const search = await withProviderRetry(() =>
-        this.throttler.schedule(() =>
+        this.limiter.schedule(() =>
           this.httpGet(`${this.baseUrl}/games/search/v1`, {
             params: { title: game.title, results: 5, key: this.apiKey },
             headers: { 'User-Agent': USER_AGENT },
@@ -102,7 +106,7 @@ export class ItadProvider implements PricingProvider {
       }
 
       const prices = await withProviderRetry(() =>
-        this.throttler.schedule(() =>
+        this.limiter.schedule(() =>
           this.httpPost(`${this.baseUrl}/games/prices/v3`, [best!.id], {
             params: { country: region, key: this.apiKey },
             headers: { 'User-Agent': USER_AGENT },
