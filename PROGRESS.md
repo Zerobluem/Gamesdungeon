@@ -169,3 +169,47 @@ npm run build          # Angular production build + backend typecheck
   - Angular restores the session through `/auth/me` at startup; the interceptor sends credentials and the CSRF header.
 - **Verification:** backend typecheck ✅; **43/43 tests** (6 new: cookie flags, CSRF enforcement, logout revocation, deleted account, expired session, password-change revocation) ✅; frontend typecheck + production build ✅; live PowerShell session flow (register → me → 403 no CSRF → 201 with CSRF → logout → 401) ✅.
 
+## PR Phase 3 — Real MySQL 8 verification ✅ COMPLETE
+- **Branch:** `verify/mysql8`
+- **Commit:** `7318bfb` fix(db): verify against real MySQL 8 and fix migration/connection issues
+- **Environment:** isolated, clean MySQL **8.4.7** instance (temporary data directory, port 3307, empty password root) — the existing WAMP data directory was never touched.
+- **Verified**
+  - All four migrations apply to an empty database and are recorded in `schema_migrations`; a reconnect skips them (idempotent).
+  - 17 tables, the pricing columns, unique indexes and foreign keys match expectations.
+  - Cookie-session registration, library filtering over JSON genres, wishlist CRUD, pricing queue processing, diagnostics, analytics, Epic CSV preview/confirm, duplicate merge and data/session persistence across a DB restart.
+  - Unreachable MySQL falls back to embedded SQL with a usable API.
+- **Bugs found and fixed by the real database run**
+  - The migration runner dropped any statement chunk starting with a comment line (skipping the first statement of every migration file).
+  - `002` used `VALUES()` in `ON DUPLICATE KEY UPDATE` (deprecated/removed in newer MySQL 8 releases) → `INSERT IGNORE`.
+  - `caching_sha2_password` over plain TCP could not connect → opt-in `DATABASE_SSL` / `DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL` settings (both off by default).
+- **MySQL vs embedded:** identical API-level outcomes for all shared workflows; the three differences above were MySQL-specific and are fixed. The MySQL suite is env-gated (`MYSQL_VERIFY=1`), 6/6 passing.
+- **Not verified:** Steam OpenID against the real Steam service (needs interactive credentials).
+
+## PR Phase 4 — Pricing engine validation ✅ COMPLETE
+- **Branch:** `verify/pricing-engine`
+- **Commit:** `ade870b` feat(pricing): validate providers live and at 1,000-game scale
+- **Provider fixes from live verification:** CheapShark required a descriptive `User-Agent` (now sent by all providers); CheapShark store de-duplication happened before confidence filtering (moved after).
+- **1,000-game dataset metrics** (base games, editions, remasters, DLC, bundles, F2P, delisted, no-match, ambiguous):
+
+| Metric | Value |
+|---|---|
+| Total games / processed | 1000 / 1000 |
+| Accepted individual prices | 722 |
+| Verified available prices | 662 |
+| Free-to-play | 20 |
+| Unavailable | 40 |
+| Historical prices only | 0 (no history provider) |
+| Ambiguous matches rejected | 230 |
+| Unmatched games | 48 |
+| Pending jobs | 0 |
+| Failed jobs | 48 |
+| Needs-review jobs | 230 |
+| Incorrect matches | 0 |
+| Low-confidence prices stored | 0 |
+| By provider | EGDATA 650, ITAD 53, CheapShark 19 |
+
+- **Other verification:** existing prices survive a total provider outage ✅; queue jobs survive a MySQL restart ✅; currency conversion and fallback ✅.
+- **Live providers:** EGDATA and CheapShark verified against the real APIs (Hades: $19.99 and $24.99, 99% confidence). ITAD parsing is unit-tested but **not live-verified** (no API key).
+- **~$20,000 investigation:** Epic exports exist in Downloads (`My_Epic_Games_Library.csv`, 1,021 titles; order-history JSON, 1,021 items, all free). The nominal list value of the 743 priced free items sums to **$19,986.77**, while the amount actually paid is **$0**. It is a nominal value of free giveaways, not a market valuation, and it is not stored in the repository. The exports were read only and nothing was distributed.
+
+
