@@ -112,13 +112,38 @@ npm run build          # Angular production build + backend typecheck
   - Embedded-DB in-place migration verified against a pre-existing `.data` file ✅
   - **Not verified:** MySQL 8 migration path (no running Docker daemon/MySQL in this environment); ITAD live calls (no `ITAD_API_KEY` available).
 
-## Phase 6 — CI & quality gates ⏳ NEXT
+## Phase 6 — CI & quality gates ✅ COMPLETE
 - **Branch:** `test/ci-quality-gates`
+- **Commit:** `875af68` test(ci): add GitHub Actions pipeline and quality gates
+- **Changes**
+  - GitHub Actions workflow on every push/PR: `npm ci` in root/backend/frontend → typechecks → backend tests → Angular production build.
+  - Committed `backend/package-lock.json` for reproducible installs.
+  - README documents the pricing engine; OpenAPI gains the new endpoints.
+  - Deterministic recent-price ordering.
+- **Verification:** `npm run lint`, `npm test` (37/37), `npm run build` from the repo root ✅; `ci.yml` parsed as valid YAML ✅.
+- **Not verified:** the workflow itself has not executed on GitHub yet.
+- **Deferred:** frontend unit tests (Angular 19 has no built-in test builder without adding a runner dependency).
 
-## Phase 7 — Deployment ⏳ PENDING
+## Phase 7 — Deployment ✅ COMPLETE
 - **Branch:** `chore/deployment`
+- **Commit:** `e677553` chore(deploy): add container image and full-stack compose
+- **Changes**
+  - Backend compiles to JS (`tsconfig.build.json`); production runs `node backend/dist/server.js`.
+  - Multi-stage `Dockerfile` (Angular build → API build → production-only runtime) with a `/api/health` healthcheck.
+  - `.dockerignore`, full-stack `docker-compose.yml` (MySQL 8 + app), MySQL no longer pre-runs migrations (the app owns them via the ledger).
+- **Verification:** compiled server started from `backend/` (health OK, SPA served, `.data` at repo root) ✅; `docker compose config` parses ✅.
+- **Not verified:** Docker image build/run (Docker daemon unavailable in this environment).
 
 ---
 
 ## Cross-cutting remaining issues
-See the audit in the conversation and each phase section above. Updated after every phase.
+- MySQL 8 driver/migration path is implemented but could not be exercised here (no running MySQL); the embedded driver is fully tested.
+- ITAD live calls are untested (no API key); EGDATA was live-verified.
+- Docker image was not built (no daemon); the compiled server and compose config were verified.
+- JWT is stored in `localStorage` (XSS-readable); a cookie-based session would be a larger CSRF/session refactor.
+- Password changes do not invalidate already-issued JWTs.
+- `profile_visibility` still has no public profile route.
+- Steam achievements sync only for the top 5 most played games.
+- Pricing "needs review" entries are listed but there is no accept/reject action yet.
+- No frontend unit test runner exists (documented trade-off).
+- The ~$20,000 aggregate Epic valuation mentioned by the user is not present in this repository; no code path distributes aggregates across games.
