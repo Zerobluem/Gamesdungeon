@@ -1,11 +1,23 @@
-import { CURRENCY_CACHE_TTL_MS, PRICE_CACHE_TTL_MS } from '../../config/constants.js';
+import { CURRENCY_CACHE_TTL_MS, PRICE_CACHE_TTL_MS, PRICE_MIN_CONFIDENCE } from '../../config/constants.js';
+import { GamePriceRow } from '../../models/price.model.js';
 import { GameRepository } from '../../repositories/game.repository.js';
 import { LibraryRepository } from '../../repositories/library.repository.js';
 import { PriceRepository } from '../../repositories/price.repository.js';
 import { UserRepository } from '../../repositories/user.repository.js';
 import { AppError } from '../../utils/app-error.js';
-import { CheapSharkClient } from './cheapshark.client.js';
 import { FrankfurterClient } from './frankfurter.client.js';
+import { PricingEngineService } from './engine/pricing-engine.service.js';
+
+/** Only confident, priced, USD rows may influence valuations. */
+export function isUsablePriceRow(
+  row: Pick<GamePriceRow, 'status' | 'match_confidence' | 'currency'>
+): boolean {
+  return (
+    (row.status === 'available' || row.status === 'free_to_play') &&
+    Number(row.match_confidence) >= PRICE_MIN_CONFIDENCE &&
+    row.currency === 'USD'
+  );
+}
 
 export interface ConversionResult {
   targetCurrency: string;
@@ -22,7 +34,7 @@ export class PricingService {
     private readonly gameRepo = new GameRepository(),
     private readonly libraryRepo = new LibraryRepository(),
     private readonly userRepo = new UserRepository(),
-    private readonly cheapSharkClient = new CheapSharkClient(),
+    private readonly pricingEngine = new PricingEngineService(),
     private readonly frankfurterClient = new FrankfurterClient()
   ) {}
 
@@ -81,28 +93,21 @@ export class PricingService {
     const game = await this.gameRepo.findById(gameId);
     if (!game) throw new AppError(404, 'GAME_NOT_FOUND', 'Game not found.');
 
-    let cached = await this.priceRepo.findPricesForGame(gameId);
-    const isStale =
-      cached.length === 0 ||
-      Date.now() - new Date(cached[0].updated_at).getTime() > PRICE_CACHE_TTL_MS;
-
-    if (refresh || isStale) {
-      const deals = await this.cheapSharkClient.findDealsByTitle(game.title);
-      for (const d of deals) {
-        await this.priceRepo.upsertGamePrice({
-          gameId,
-          store: d.store,
-          currency: 'USD',
-          currentPrice: d.currentPrice,
-          originalPrice: d.originalPrice,
-          discountPercentage: d.discountPercentage,
-          priceUrl: d.priceUrl,
-          source: 'cheapshark',
-        });
+    if (refresh) {
+      // Explicit user action: one synchronous provider lookup for this game.
+      await this.pricingEngine.refreshGame(gameId, { force: true });
+    } else {
+      const cached = await this.priceRepo.findPricesForGame(gameId);
+      const isStale =
+        cached.length === 0 ||
+        Date.now() - new Date(cached[0].updated_at).getTime() > PRICE_CACHE_TTL_MS;
+      if (isStale) {
+        // Never block a page load on external providers; enrich in the background.
+        await this.pricingEngine.enqueueGames([gameId]);
       }
-      cached = await this.priceRepo.findPricesForGame(gameId);
     }
 
+    const cached = await this.priceRepo.findPricesForGame(gameId);
     const conversion = await this.getConversionRate(preferredCurrency);
 
     return {
@@ -112,6 +117,11 @@ export class PricingService {
       prices: cached.map((p) => ({
         id: p.id,
         store: p.store,
+        region: p.region,
+        provider: p.source,
+        status: p.status,
+        confidence: Number(p.match_confidence),
+        matchMethod: p.match_method,
         originalCurrency: p.currency,
         originalCurrentPrice: Number(p.current_price),
         originalRetailPrice: Number(p.original_price),
@@ -135,27 +145,13 @@ export class PricingService {
     const uniqueGameIds = [...new Set(rows.map((r) => r.game_id))];
     const cachedPrices = await this.priceRepo.findBestPricesForGames(uniqueGameIds);
 
-    // Refresh up to 10 uncached games lazily without blocking large libraries
+    // Queue every game that has no price yet for background enrichment.
+    // This used to warm only 8 games synchronously, which is why large
+    // collections stayed almost entirely unpriced.
     const pricedSet = new Set(cachedPrices.map((p) => p.game_id));
-    const missingGameIds = uniqueGameIds.filter((id) => !pricedSet.has(id)).slice(0, 8);
+    const missingGameIds = uniqueGameIds.filter((id) => !pricedSet.has(id));
     if (missingGameIds.length > 0) {
-      for (const gid of missingGameIds) {
-        const gameRow = rows.find((r) => r.game_id === gid);
-        if (!gameRow) continue;
-        const deals = await this.cheapSharkClient.findDealsByTitle(gameRow.title);
-        for (const d of deals) {
-          await this.priceRepo.upsertGamePrice({
-            gameId: gid,
-            store: d.store,
-            currency: 'USD',
-            currentPrice: d.currentPrice,
-            originalPrice: d.originalPrice,
-            discountPercentage: d.discountPercentage,
-            priceUrl: d.priceUrl,
-            source: 'cheapshark',
-          });
-        }
-      }
+      await this.pricingEngine.enqueueGames(missingGameIds);
     }
 
     const allPrices = await this.priceRepo.findBestPricesForGames(uniqueGameIds);
@@ -164,6 +160,7 @@ export class PricingService {
       { current: number; original: number; discount: number }
     >();
     for (const p of allPrices) {
+      if (!isUsablePriceRow(p)) continue;
       const existing = bestPriceByGame.get(p.game_id);
       if (!existing || Number(p.current_price) < existing.current) {
         bestPriceByGame.set(p.game_id, {
@@ -244,6 +241,7 @@ export class PricingService {
     const titleById = new Map(rows.map((r) => [r.game_id, r.title]));
 
     return prices
+      .filter((p) => isUsablePriceRow(p))
       .filter((p) => p.discount_percentage > 0)
       .sort((a, b) => b.discount_percentage - a.discount_percentage)
       .slice(0, 20)

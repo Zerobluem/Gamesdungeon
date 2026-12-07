@@ -176,6 +176,7 @@ export class SidebarComponent {
     { label: 'Achievements', route: '/achievements', icon: 'emoji_events' },
     { label: 'Duplicates', route: '/duplicates', icon: 'content_copy' },
     { label: 'Wishlist', route: '/wishlist', icon: 'bookmark_border' },
+    { label: 'Pricing', route: '/pricing', icon: 'price_check' },
     { label: 'Platforms', route: '/platforms', icon: 'hub' },
     { label: 'Profile', route: '/profile', icon: 'person_outline' },
     { label: 'Settings', route: '/settings', icon: 'tune' },

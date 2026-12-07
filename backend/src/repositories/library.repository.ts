@@ -327,6 +327,14 @@ export class LibraryRepository {
     return rows.map((r) => r.genres).filter((genres): genres is string => Boolean(genres));
   }
 
+  async countDistinctGamesForUser(userId: string, db: DbClient = getDb()): Promise<number> {
+    const row = await db.queryOne<{ count: number }>(
+      'SELECT COUNT(DISTINCT game_id) AS count FROM user_games WHERE user_id = ?',
+      [userId]
+    );
+    return Number(row?.count ?? 0);
+  }
+
   async getUserRowsForGame(
     userId: string,
     gameId: string,

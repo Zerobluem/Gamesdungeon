@@ -135,6 +135,10 @@ CREATE TABLE IF NOT EXISTS game_prices (
   discount_percentage INTEGER NOT NULL DEFAULT 0,
   price_url TEXT NULL,
   source TEXT NOT NULL DEFAULT 'cheapshark',
+  match_confidence REAL NOT NULL DEFAULT 1,
+  match_method TEXT NOT NULL DEFAULT 'legacy',
+  status TEXT NOT NULL DEFAULT 'available',
+  provider_game_ref TEXT NULL,
   updated_at TEXT NOT NULL DEFAULT (datetime('now')),
   FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE,
   UNIQUE (game_id, store, region)
@@ -211,6 +215,29 @@ CREATE TABLE IF NOT EXISTS duplicate_resolutions (
   FOREIGN KEY (source_game_id) REFERENCES games(id) ON DELETE CASCADE,
   FOREIGN KEY (target_game_id) REFERENCES games(id) ON DELETE CASCADE,
   UNIQUE (user_id, source_game_id, target_game_id)
+);
+
+CREATE TABLE IF NOT EXISTS price_enrichment_queue (
+  game_id TEXT PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT NULL,
+  next_attempt_at TEXT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_price_queue_status ON price_enrichment_queue(status, next_attempt_at);
+
+CREATE TABLE IF NOT EXISTS pricing_provider_health (
+  provider TEXT PRIMARY KEY,
+  last_success_at TEXT NULL,
+  last_failure_at TEXT NULL,
+  last_error TEXT NULL,
+  consecutive_failures INTEGER NOT NULL DEFAULT 0,
+  total_successes INTEGER NOT NULL DEFAULT 0,
+  total_failures INTEGER NOT NULL DEFAULT 0
 );
 
 INSERT OR IGNORE INTO platforms (id, name, slug, integration_type) VALUES
@@ -339,7 +366,20 @@ async function runMysqlMigrations(pool: Pool) {
     .sort();
   const conn = await pool.getConnection();
   try {
+    // Ledger so non-idempotent migrations (ALTER TABLE) run exactly once.
+    await conn.query(
+      `CREATE TABLE IF NOT EXISTS schema_migrations (
+         filename VARCHAR(255) PRIMARY KEY,
+         applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+       )`
+    );
+    const [appliedRows] = await conn.query<RowDataPacket[]>(
+      'SELECT filename FROM schema_migrations'
+    );
+    const applied = new Set(appliedRows.map((row) => String(row.filename)));
+
     for (const file of files) {
+      if (applied.has(file)) continue;
       const content = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
       const statements = content
         .split(/;\s*\n/)
@@ -348,9 +388,28 @@ async function runMysqlMigrations(pool: Pool) {
       for (const stmt of statements) {
         await conn.query(stmt);
       }
+      await conn.query('INSERT INTO schema_migrations (filename) VALUES (?)', [file]);
     }
   } finally {
     conn.release();
+  }
+}
+
+/** sql.js databases created before a schema change keep their old tables. */
+function runEmbeddedColumnMigrations(dbInstance: SqlJsDatabase) {
+  const requiredColumns: Array<{ table: string; column: string; definition: string }> = [
+    { table: 'game_prices', column: 'match_confidence', definition: 'REAL NOT NULL DEFAULT 1' },
+    { table: 'game_prices', column: 'match_method', definition: "TEXT NOT NULL DEFAULT 'legacy'" },
+    { table: 'game_prices', column: 'status', definition: "TEXT NOT NULL DEFAULT 'available'" },
+    { table: 'game_prices', column: 'provider_game_ref', definition: 'TEXT NULL' },
+  ];
+
+  for (const { table, column, definition } of requiredColumns) {
+    const result = dbInstance.exec(`PRAGMA table_info(${table})`);
+    const existing = result[0]?.values?.map((row: unknown[]) => String(row[1])) ?? [];
+    if (!existing.includes(column)) {
+      dbInstance.run(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
   }
 }
 
@@ -409,6 +468,7 @@ export async function initDatabase(options?: { memoryOnly?: boolean }): Promise<
   }
 
   sqlJsDb.run(EMBEDDED_SCHEMA_SQL);
+  runEmbeddedColumnMigrations(sqlJsDb);
   if (!options?.memoryOnly) {
     persistEmbeddedDb();
   }

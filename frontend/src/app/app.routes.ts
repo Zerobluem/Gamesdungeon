@@ -63,6 +63,11 @@ export const routes: Routes = [
           import('./features/wishlist/wishlist.component').then((m) => m.WishlistComponent),
       },
       {
+        path: 'pricing',
+        loadComponent: () =>
+          import('./features/pricing/pricing.component').then((m) => m.PricingComponent),
+      },
+      {
         path: 'platforms',
         loadComponent: () =>
           import('./features/platforms/platforms.component').then((m) => m.PlatformsComponent),

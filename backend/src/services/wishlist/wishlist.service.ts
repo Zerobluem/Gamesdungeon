@@ -5,7 +5,7 @@ import { WishlistRepository } from '../../repositories/wishlist.repository.js';
 import { AppError } from '../../utils/app-error.js';
 import { normalizeTitle } from '../../utils/title-normalizer.js';
 import { GameCatalogService, parseGenresJson } from '../games/game-catalog.service.js';
-import { PricingService } from '../pricing/pricing.service.js';
+import { PricingService, isUsablePriceRow } from '../pricing/pricing.service.js';
 
 export class WishlistService {
   constructor(
@@ -37,6 +37,7 @@ export class WishlistService {
     >();
 
     for (const p of prices) {
+      if (!isUsablePriceRow(p)) continue;
       const existing = bestPriceByGame.get(p.game_id);
       if (!existing || Number(p.current_price) < existing.currentPrice) {
         bestPriceByGame.set(p.game_id, {

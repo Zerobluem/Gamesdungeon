@@ -2,6 +2,7 @@ import { getDb } from '../../config/database.js';
 import { GameRepository } from '../../repositories/game.repository.js';
 import { LibraryRepository, UserLibraryJoinedRow } from '../../repositories/library.repository.js';
 import { PlatformRepository } from '../../repositories/platform.repository.js';
+import { PriceQueueRepository } from '../../repositories/price-queue.repository.js';
 import { PriceRepository } from '../../repositories/price.repository.js';
 import { SyncHistoryRepository } from '../../repositories/sync-history.repository.js';
 import { GameImport, OwnershipType } from '../../types/game-import.types.js';
@@ -61,6 +62,7 @@ export class LibraryService {
     private readonly platformRepo = new PlatformRepository(),
     private readonly gameRepo = new GameRepository(),
     private readonly priceRepo = new PriceRepository(),
+    private readonly priceQueueRepo = new PriceQueueRepository(),
     private readonly syncHistoryRepo = new SyncHistoryRepository(),
     private readonly catalogService = new GameCatalogService(),
     private readonly epicService = new EpicService(),
@@ -210,6 +212,8 @@ export class LibraryService {
       }
     }
 
+    await this.priceQueueRepo.enqueueMany([...new Set(touchedGameIds)]);
+
     return { imported, updated, gameIds: [...new Set(touchedGameIds)] };
   }
 
@@ -316,6 +320,7 @@ export class LibraryService {
     try {
       let imported = 0;
       let updated = 0;
+      const touchedGameIds: string[] = [];
       const db = getDb();
 
       await db.withTransaction(async (tx) => {
@@ -359,8 +364,11 @@ export class LibraryService {
           );
           if (res.action === 'inserted') imported++;
           else updated++;
+          touchedGameIds.push(gameId);
         }
       });
+
+      await this.priceQueueRepo.enqueueMany([...new Set(touchedGameIds)]);
 
       const nowIso = new Date().toISOString().slice(0, 19).replace('T', ' ');
       await this.platformRepo.upsertLinkedAccount({
@@ -448,6 +456,8 @@ export class LibraryService {
         });
       }
     }
+
+    await this.priceQueueRepo.enqueueMany([canonical.id]);
 
     return { action: res.action, gameId: canonical.id };
   }

@@ -45,6 +45,13 @@ export const env = {
   STEAM_API_KEY: process.env.STEAM_API_KEY?.trim() || '',
   STEAM_OPENID_RETURN_URL: process.env.STEAM_OPENID_RETURN_URL?.trim() || '',
   RAWG_API_KEY: process.env.RAWG_API_KEY?.trim() || '',
+  EGDATA_API_BASE_URL: (process.env.EGDATA_API_BASE_URL || 'https://api.egdata.app').replace(
+    /\/+$/,
+    ''
+  ),
+  ITAD_API_KEY: process.env.ITAD_API_KEY?.trim() || '',
+  PRICING_REGION: (process.env.PRICING_REGION || 'US').toUpperCase(),
+  PRICING_MIN_CONFIDENCE: Number(process.env.PRICING_MIN_CONFIDENCE || 0.8),
   CHEAPSHARK_API_BASE_URL: (
     process.env.CHEAPSHARK_API_BASE_URL || 'https://www.cheapshark.com/api/1.0'
   ).replace(/\/+$/, ''),

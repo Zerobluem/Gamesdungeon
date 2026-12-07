@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse } from '../models/api-response.model';
+import { PricingDiagnostics } from '../models/pricing.model';
 
 @Injectable({ providedIn: 'root' })
 export class PricingService {
@@ -44,6 +45,18 @@ export class PricingService {
           supportedCurrencies: Record<string, string>;
         }>
       >(`${this.baseUrl}/currency`, { params })
+      .pipe(map((res) => res.data));
+  }
+
+  getDiagnostics(): Observable<PricingDiagnostics> {
+    return this.http
+      .get<ApiResponse<PricingDiagnostics>>(`${this.baseUrl}/diagnostics`)
+      .pipe(map((res) => res.data));
+  }
+
+  refreshAll(): Observable<{ queued: number }> {
+    return this.http
+      .post<ApiResponse<{ queued: number }>>(`${this.baseUrl}/refresh-all`, {})
       .pipe(map((res) => res.data));
   }
 }
