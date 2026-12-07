@@ -62,11 +62,12 @@ export const env = {
   ITAD_API_KEY: process.env.ITAD_API_KEY?.trim() || '',
   PRICING_REGION: (process.env.PRICING_REGION || 'US').toUpperCase(),
   PRICING_MIN_CONFIDENCE: Number(process.env.PRICING_MIN_CONFIDENCE || 0.8),
-  // Per-provider request pacing. ITAD publishes 1000 requests / 5 minutes;
-  // EGDATA and CheapShark have no published quota, so they stay conservative.
+  // Per-provider request pacing. ITAD publishes 1000 requests / 5 minutes and
+  // EGDATA 1000 requests / hour; CheapShark has no published quota.
   ITAD_RATE_LIMIT_MAX: Number(process.env.ITAD_RATE_LIMIT_MAX || 1000),
   ITAD_RATE_LIMIT_WINDOW_MS: Number(process.env.ITAD_RATE_LIMIT_WINDOW_MS || 300000),
-  EGDATA_MIN_INTERVAL_MS: Number(process.env.EGDATA_MIN_INTERVAL_MS || 1000),
+  EGDATA_RATE_LIMIT_MAX: Number(process.env.EGDATA_RATE_LIMIT_MAX || 1000),
+  EGDATA_RATE_LIMIT_WINDOW_MS: Number(process.env.EGDATA_RATE_LIMIT_WINDOW_MS || 3600000),
   CHEAPSHARK_MIN_INTERVAL_MS: Number(process.env.CHEAPSHARK_MIN_INTERVAL_MS || 1000),
   CHEAPSHARK_API_BASE_URL: (
     process.env.CHEAPSHARK_API_BASE_URL || 'https://www.cheapshark.com/api/1.0'

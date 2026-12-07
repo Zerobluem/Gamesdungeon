@@ -1,6 +1,7 @@
 import { env } from '../../../../config/env.js';
 import { USER_AGENT } from '../../../../config/constants.js';
-import { RequestThrottler } from '../../../../utils/throttle.js';import { axiosGet, describeHttpError, HttpGet, withProviderRetry } from '../http.js';
+import { SlidingWindowRateLimiter } from '../../../../utils/throttle.js';
+import { axiosGet, describeHttpError, HttpGet, withProviderRetry } from '../http.js';
 import { scoreTitleMatch } from '../match-confidence.js';
 import { PriceQuote, PricingGame, PricingProvider, ProviderLookupResult } from '../types.js';
 
@@ -30,12 +31,16 @@ interface EgdataSearchResponse {
 
 export class EgdataProvider implements PricingProvider {
   readonly name = 'egdata' as const;
-  private readonly throttler = new RequestThrottler(env.EGDATA_MIN_INTERVAL_MS);
 
   constructor(
     private readonly httpGet: HttpGet = axiosGet,
     private readonly baseUrl: string = env.EGDATA_API_BASE_URL,
-    private readonly minConfidence: number = env.PRICING_MIN_CONFIDENCE
+    private readonly minConfidence: number = env.PRICING_MIN_CONFIDENCE,
+    // EGDATA documents 1000 requests per hour.
+    private readonly limiter: SlidingWindowRateLimiter = new SlidingWindowRateLimiter(
+      env.EGDATA_RATE_LIMIT_MAX,
+      env.EGDATA_RATE_LIMIT_WINDOW_MS
+    )
   ) {}
 
   isConfigured(): boolean {
@@ -45,7 +50,7 @@ export class EgdataProvider implements PricingProvider {
   async lookup(game: PricingGame, region: string): Promise<ProviderLookupResult> {
     try {
       const response = await withProviderRetry(() =>
-        this.throttler.schedule(() =>
+        this.limiter.schedule(() =>
           this.httpGet(`${this.baseUrl}/search/v2/search`, {
             params: { title: game.title, country: region, limit: 10 },
             timeout: 10000,
