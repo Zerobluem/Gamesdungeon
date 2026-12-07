@@ -63,3 +63,18 @@ npm run build    # Angular production build + backend typecheck
 - **Steam:** `GetOwnedGames` requires a server-side `STEAM_API_KEY` and public Steam "Game details" privacy settings.
 - **Epic Games Store:** no public third-party OAuth or `GetOwnedGames` API exists; GameVault supports CSV/JSON upload with editable preview and manual entry without inventing missing playtime.
 - **CheapShark & Frankfurter:** collection value is always labelled as an **estimate** based on cached USD storefront prices; Frankfurter ECB rates exclude unsupported currencies (such as TND), falling back cleanly to USD.
+
+## Pricing Engine
+Individual game prices are enriched in the background by a provider chain:
+
+1. **EGDATA** (`https://api.egdata.app`, no key) — Epic Games Store offers and regional prices.
+2. **IsThereAnyDeal** (`ITAD_API_KEY` required) — cross-store prices.
+3. **CheapShark** — fallback.
+
+Matching uses normalized titles, edition awareness, external IDs and confidence scoring. Matches below `PRICING_MIN_CONFIDENCE` (default `0.8`) are never accepted automatically; they are listed for review in the **Pricing** page (`/api/prices/diagnostics`). Every stored price keeps its provider, store, region, currency, status, confidence, match method and timestamp. RAWG is used for metadata only.
+
+Relevant environment variables: `EGDATA_API_BASE_URL`, `ITAD_API_KEY`, `PRICING_REGION`, `PRICING_MIN_CONFIDENCE`.
+
+## Continuous Integration
+`.github/workflows/ci.yml` runs typechecks, backend tests and the production build on every push and pull request.
+

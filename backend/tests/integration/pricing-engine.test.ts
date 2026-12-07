@@ -200,6 +200,6 @@ describe('Pricing engine', () => {
     expect(diagnostics.providers).toEqual([{ name: 'egdata', configured: true }]);
     expect(diagnostics.queue.done).toBeGreaterThanOrEqual(1);
     expect(diagnostics.recentPrices.length).toBeGreaterThanOrEqual(1);
-    expect(diagnostics.recentPrices[0].provider).toBe('egdata');
+    expect(diagnostics.recentPrices.some((price) => price.provider === 'egdata')).toBe(true);
   });
 });

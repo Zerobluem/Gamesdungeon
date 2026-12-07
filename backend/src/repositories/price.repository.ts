@@ -136,7 +136,7 @@ export class PriceRepository {
        FROM game_prices gp
        INNER JOIN games g ON g.id = gp.game_id
        WHERE gp.game_id IN (SELECT DISTINCT game_id FROM user_games WHERE user_id = ?)
-       ORDER BY gp.updated_at DESC
+       ORDER BY gp.updated_at DESC, gp.id DESC
        LIMIT ?`,
       [userId, limit]
     );
