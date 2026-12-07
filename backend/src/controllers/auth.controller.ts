@@ -84,6 +84,7 @@ export class AuthController {
 
   steamOpenIdCallback = async (req: Request, res: Response): Promise<void> => {
     try {
+      const frontendOrigin = this.resolveFrontendOrigin(req);
       const stateParam = typeof req.query.state === 'string' ? req.query.state : '';
       const { userId } = this.authService.verifySteamStateToken(stateParam);
       const steamId = await this.steamOpenId.verifyCallback(req.query as Record<string, unknown>);
@@ -102,10 +103,10 @@ export class AuthController {
       (function() {
         var payload = ${safePayload};
         if (window.opener) {
-          window.opener.postMessage(payload, '*');
+          window.opener.postMessage(payload, ${JSON.stringify(frontendOrigin)});
           window.close();
         } else {
-          window.location.href = ${JSON.stringify((env.APP_URL || '') + '/platforms?steam=connected')};
+          window.location.href = ${JSON.stringify(frontendOrigin + '/platforms?steam=connected')};
         }
       })();
     </script>
@@ -114,6 +115,7 @@ export class AuthController {
     } catch (err) {
       const msg = escapeHtml(err instanceof Error ? err.message : 'Steam authentication failed.');
       const safeError = JSON.stringify({ type: 'STEAM_AUTH_ERROR', message: msg });
+      const frontendOrigin = this.resolveFrontendOrigin(req);
       res.status(400).send(`<!doctype html>
 <html>
   <head><title>Steam Link Failed — GameVault</title></head>
@@ -125,11 +127,19 @@ export class AuthController {
     </div>
     <script>
       if (window.opener) {
-        window.opener.postMessage(${safeError}, '*');
+        window.opener.postMessage(${safeError}, ${JSON.stringify(frontendOrigin)});
       }
     </script>
   </body>
 </html>`);
     }
   };
+
+  private resolveFrontendOrigin(req: Request): string {
+    const requestOrigin = `${req.protocol}://${req.get('host')}`;
+    if (env.NODE_ENV === 'production') {
+      return env.APP_URL || requestOrigin;
+    }
+    return env.FRONTEND_URL || requestOrigin;
+  }
 }

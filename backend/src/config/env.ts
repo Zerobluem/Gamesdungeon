@@ -28,6 +28,10 @@ export const env = {
   NODE_ENV: process.env.NODE_ENV || 'development',
   APP_URL: (process.env.APP_URL || '').replace(/\/+$/, ''),
   FRONTEND_URL: (process.env.FRONTEND_URL || 'http://localhost:4200').replace(/\/+$/, ''),
+  CORS_EXTRA_ORIGINS: (process.env.CORS_EXTRA_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
 
   DATABASE_HOST: process.env.DATABASE_HOST?.trim() || '',
   DATABASE_PORT: Number(process.env.DATABASE_PORT || 3306),

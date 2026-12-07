@@ -152,5 +152,62 @@ describe('GameVault REST API Integration', () => {
 
     const badCallback = await request(app).get('/api/auth/steam/callback?state=invalid');
     expect(badCallback.status).toBe(400);
+    // The popup bridge must target the configured frontend origin, never '*'.
+    expect(badCallback.text).toContain('http://localhost:4200');
+    expect(badCallback.text).not.toContain("'*'");
+  });
+
+  it('enforces unique accounts and rejects malformed tokens', async () => {
+    const duplicateEmail = await request(app).post('/api/auth/register').send({
+      username: 'different_name',
+      email: 'alice@example.com',
+      password: 'Password123!',
+    });
+    expect(duplicateEmail.status).toBe(409);
+
+    const duplicateUsername = await request(app).post('/api/auth/register').send({
+      username: 'alice_gamer',
+      email: 'different@example.com',
+      password: 'Password123!',
+    });
+    expect(duplicateUsername.status).toBe(409);
+
+    const malformed = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', 'Bearer not-a-real-token');
+    expect(malformed.status).toBe(401);
+  });
+
+  it('rejects tokens belonging to deleted accounts', async () => {
+    const registered = await request(app).post('/api/auth/register').send({
+      username: 'temp_user',
+      email: 'temp@example.com',
+      password: 'Password123!',
+    });
+    expect(registered.status).toBe(201);
+    const token = registered.body.data.token;
+
+    const beforeDelete = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${token}`);
+    expect(beforeDelete.status).toBe(200);
+
+    const deleted = await request(app)
+      .delete('/api/users/me')
+      .set('Authorization', `Bearer ${token}`);
+    expect(deleted.status).toBe(200);
+
+    const afterDelete = await request(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${token}`);
+    expect(afterDelete.status).toBe(401);
+  });
+
+  it('only sends CORS headers to configured origins', async () => {
+    const allowed = await request(app).get('/api/health').set('Origin', 'http://localhost:4200');
+    expect(allowed.headers['access-control-allow-origin']).toBe('http://localhost:4200');
+
+    const denied = await request(app).get('/api/health').set('Origin', 'https://evil.example');
+    expect(denied.headers['access-control-allow-origin']).toBeUndefined();
   });
 });

@@ -6,6 +6,16 @@ import { UserPublic } from '../../models/user.model.js';
 import { toPublicUser, UserRepository } from '../../repositories/user.repository.js';
 import { AppError } from '../../utils/app-error.js';
 
+function isUniqueConstraintError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const candidate = err as { code?: string; errno?: number; message?: string };
+  return (
+    candidate.code === 'ER_DUP_ENTRY' ||
+    candidate.errno === 1062 ||
+    /UNIQUE constraint failed/i.test(candidate.message ?? '')
+  );
+}
+
 export class AuthService {
   constructor(private readonly userRepo = new UserRepository()) {}
 
@@ -25,11 +35,24 @@ export class AuthService {
     }
 
     const passwordHash = await bcrypt.hash(input.password, 12);
-    const created = await this.userRepo.create({
-      username: input.username,
-      email: input.email,
-      passwordHash,
-    });
+    const created = await this.userRepo
+      .create({
+        username: input.username,
+        email: input.email,
+        passwordHash,
+      })
+      .catch((err: unknown) => {
+        // The pre-checks above can race with a concurrent registration; the
+        // database unique constraints are the source of truth.
+        if (isUniqueConstraintError(err)) {
+          throw new AppError(
+            409,
+            'ACCOUNT_EXISTS',
+            'An account with this email or username already exists.'
+          );
+        }
+        throw err;
+      });
 
     const user = toPublicUser(created);
     const token = this.signAuthToken(user);

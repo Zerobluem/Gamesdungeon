@@ -6,6 +6,7 @@ import { EpicPreviewItem } from '../../core/models/library.model';
 import { PlatformStatus, PlatformsOverview } from '../../core/models/platform.model';
 import { LibraryService } from '../../core/services/library.service';
 import { PlatformService } from '../../core/services/platform.service';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'gv-platforms',
@@ -329,8 +330,12 @@ export class PlatformsComponent implements OnInit, OnDestroy {
   readonly bannerMessage = signal('');
   readonly bannerType = signal<'success' | 'warning' | 'error'>('success');
 
+  private readonly expectedOrigin = environment.apiOrigin || window.location.origin;
+
   private readonly messageHandler = (event: MessageEvent) => {
-    if (!event.origin.endsWith('.run.app') && !event.origin.includes('localhost')) {
+    // The Steam OpenID bridge page is served by the API origin; only trust
+    // messages that come from exactly that origin.
+    if (event.origin !== this.expectedOrigin) {
       return;
     }
     if (event.data?.type === 'STEAM_AUTH_SUCCESS') {

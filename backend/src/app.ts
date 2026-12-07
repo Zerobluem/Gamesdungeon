@@ -22,7 +22,14 @@ export function createApp() {
   );
 
   const allowedOrigins = new Set<string>(
-    [env.APP_URL, env.FRONTEND_URL, 'http://localhost:3000', 'http://localhost:4200'].filter(Boolean)
+    [
+      env.APP_URL,
+      env.FRONTEND_URL,
+      ...env.CORS_EXTRA_ORIGINS,
+      ...(env.NODE_ENV !== 'production'
+        ? ['http://localhost:3000', 'http://localhost:4000', 'http://localhost:4200']
+        : []),
+    ].filter(Boolean)
   );
 
   app.use(
@@ -32,11 +39,7 @@ export function createApp() {
           callback(null, true);
           return;
         }
-        if (allowedOrigins.has(origin) || origin.endsWith('.run.app')) {
-          callback(null, true);
-          return;
-        }
-        callback(new Error('CORS origin not allowed'));
+        callback(null, allowedOrigins.has(origin));
       },
       credentials: true,
     })
