@@ -247,4 +247,43 @@ describe('GameVault REST API Integration', () => {
       list.body.data.items.some((item: { title: string }) => item.title === 'Hollow Knight')
     ).toBe(true);
   });
+
+  it('filters, sorts and paginates the unified library in SQL', async () => {
+    const auth = { Authorization: `Bearer ${userAToken}` };
+
+    const cyber = await request(app).get('/api/library?search=cyber').set(auth);
+    expect(cyber.body.data.total).toBe(1);
+    expect(cyber.body.data.items[0].title).toBe('Cyberpunk 2077');
+
+    const epicOnly = await request(app).get('/api/library?platform=epic').set(auth);
+    expect(epicOnly.body.data.total).toBe(2);
+
+    const played = await request(app).get('/api/library?playedStatus=played').set(auth);
+    expect(played.body.data.total).toBe(1);
+    expect(played.body.data.items[0].title).toBe('Cyberpunk 2077');
+
+    const unplayed = await request(app).get('/api/library?playedStatus=unplayed').set(auth);
+    expect(unplayed.body.data.total).toBe(2);
+
+    const giveaways = await request(app)
+      .get('/api/library?ownershipType=free_giveaway')
+      .set(auth);
+    expect(giveaways.body.data.total).toBe(1);
+    expect(giveaways.body.data.items[0].title).toBe('Alan Wake 2');
+
+    const firstPage = await request(app).get('/api/library?page=1&pageSize=2').set(auth);
+    expect(firstPage.body.data.total).toBe(3);
+    expect(firstPage.body.data.items).toHaveLength(2);
+    expect(firstPage.body.data.pageSize).toBe(2);
+
+    const secondPage = await request(app).get('/api/library?page=2&pageSize=2').set(auth);
+    expect(secondPage.body.data.items).toHaveLength(1);
+
+    const byPlaytime = await request(app)
+      .get('/api/library?sortBy=playtime&sortDir=desc')
+      .set(auth);
+    expect(byPlaytime.body.data.items[0].title).toBe('Cyberpunk 2077');
+    // Games with unknown playtime sort last.
+    expect(byPlaytime.body.data.items[2].title).toBe('Alan Wake 2');
+  });
 });

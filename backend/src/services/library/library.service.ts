@@ -68,14 +68,31 @@ export class LibraryService {
   ) {}
 
   async getUnifiedLibrary(userId: string, filters: LibraryQueryFilters = {}) {
-    const rows = await this.libraryRepo.getAllUserLibraryRows(userId);
-    const gameIds = [...new Set(rows.map((r) => r.game_id))];
-    const prices = await this.priceRepo.findBestPricesForGames(gameIds);
+    const page = Math.max(filters.page ?? 1, 1);
+    const pageSize = Math.min(Math.max(filters.pageSize ?? 24, 1), 100);
+
+    const { gameIds, total } = await this.libraryRepo.queryUserLibraryGameIds(userId, {
+      search: filters.search,
+      platform: filters.platform,
+      genre: filters.genre,
+      ownershipType: filters.ownershipType,
+      playedStatus: filters.playedStatus,
+      sortBy: filters.sortBy,
+      sortDir: filters.sortDir,
+      page,
+      pageSize,
+    });
+
+    const [rows, prices, genreJson] = await Promise.all([
+      this.libraryRepo.getUserLibraryRowsForGames(userId, gameIds),
+      this.priceRepo.findBestPricesForGames(gameIds),
+      this.libraryRepo.getGenreJsonForUser(userId),
+    ]);
 
     const bestPriceByGame = new Map<string, { current: number; original: number }>();
     for (const p of prices) {
       const existing = bestPriceByGame.get(p.game_id);
-      if (!existing || p.current_price < existing.current) {
+      if (!existing || Number(p.current_price) < existing.current) {
         bestPriceByGame.set(p.game_id, {
           current: Number(p.current_price),
           original: Number(p.original_price),
@@ -83,15 +100,18 @@ export class LibraryService {
       }
     }
 
-    const grouped = new Map<string, UserLibraryJoinedRow[]>();
+    const copiesByGame = new Map<string, UserLibraryJoinedRow[]>();
     for (const row of rows) {
-      const list = grouped.get(row.game_id) ?? [];
+      const list = copiesByGame.get(row.game_id) ?? [];
       list.push(row);
-      grouped.set(row.game_id, list);
+      copiesByGame.set(row.game_id, list);
     }
 
-    let items: UnifiedLibraryItem[] = [];
-    for (const [gameId, copies] of grouped.entries()) {
+    const items: UnifiedLibraryItem[] = [];
+    for (const gameId of gameIds) {
+      const copies = copiesByGame.get(gameId);
+      if (!copies || copies.length === 0) continue;
+
       const head = copies[0];
       const hasKnownPlaytime = copies.some((c) => c.playtime_minutes !== null);
       const totalPlaytimeMinutes = hasKnownPlaytime
@@ -136,70 +156,11 @@ export class LibraryService {
       });
     }
 
-    // Apply filters
-    if (filters.search?.trim()) {
-      const q = filters.search.trim().toLowerCase();
-      items = items.filter(
-        (i) =>
-          i.title.toLowerCase().includes(q) ||
-          (i.developer && i.developer.toLowerCase().includes(q)) ||
-          i.genres.some((g) => g.toLowerCase().includes(q))
-      );
-    }
+    const availableGenres = [...new Set(genreJson.flatMap((raw) => parseGenresJson(raw)))].sort(
+      (a, b) => a.localeCompare(b)
+    );
 
-    if (filters.platform && filters.platform !== 'all') {
-      items = items.filter((i) => i.copies.some((c) => c.platformSlug === filters.platform));
-    }
-
-    if (filters.genre?.trim()) {
-      const gLower = filters.genre.trim().toLowerCase();
-      items = items.filter((i) => i.genres.some((g) => g.toLowerCase() === gLower));
-    }
-
-    if (filters.ownershipType && filters.ownershipType !== 'all') {
-      items = items.filter((i) => i.copies.some((c) => c.ownershipType === filters.ownershipType));
-    }
-
-    if (filters.playedStatus === 'played') {
-      items = items.filter((i) => (i.totalPlaytimeMinutes ?? 0) > 0);
-    } else if (filters.playedStatus === 'unplayed') {
-      items = items.filter((i) => (i.totalPlaytimeMinutes ?? 0) === 0);
-    }
-
-    // Sorting
-    const dir = filters.sortDir === 'desc' ? -1 : 1;
-    const sortBy = filters.sortBy || 'title';
-    items.sort((a, b) => {
-      if (sortBy === 'playtime') {
-        return ((a.totalPlaytimeMinutes ?? -1) - (b.totalPlaytimeMinutes ?? -1)) * dir;
-      }
-      if (sortBy === 'recent') {
-        return (a.recentPlaytimeMinutes - b.recentPlaytimeMinutes) * dir;
-      }
-      if (sortBy === 'added') {
-        const aTime = a.copies[0]?.acquiredAt || '';
-        const bTime = b.copies[0]?.acquiredAt || '';
-        return aTime.localeCompare(bTime) * dir;
-      }
-      return a.title.localeCompare(b.title) * dir;
-    });
-
-    const allGenres = [
-      ...new Set(items.flatMap((i) => i.genres)),
-    ].sort((a, b) => a.localeCompare(b));
-
-    const page = Math.max(filters.page ?? 1, 1);
-    const pageSize = Math.min(Math.max(filters.pageSize ?? 24, 1), 100);
-    const total = items.length;
-    const paged = items.slice((page - 1) * pageSize, page * pageSize);
-
-    return {
-      items: paged,
-      total,
-      page,
-      pageSize,
-      availableGenres: allGenres,
-    };
+    return { items, total, page, pageSize, availableGenres };
   }
 
   async importNormalizedBatch(
@@ -254,7 +215,8 @@ export class LibraryService {
 
   async previewEpicImport(userId: string, fileBuffer: Buffer, filename: string) {
     const parsed = this.epicService.parseImportFile(fileBuffer, filename);
-    const catalog = await this.gameRepo.listAllCatalog({ limit: 500, offset: 0 });
+    // Match against the complete catalog, not an arbitrary first page.
+    const catalogItems = await this.gameRepo.listEntireCatalog();
     const existingRows = await this.libraryRepo.getAllUserLibraryRows(userId);
     const existingEpicIds = new Set(
       existingRows.filter((r) => r.platform_slug === 'epic').map((r) => r.game_id)
@@ -262,7 +224,7 @@ export class LibraryService {
 
     const previewItems = parsed.map((entry, idx) => {
       const norm = normalizeTitle(entry.title);
-      const exactMatch = catalog.items.find(
+      const exactMatch = catalogItems.find(
         (c) =>
           c.normalized_title === norm.baseNormalized &&
           (c.edition_tag || null) === (norm.editionTag || null)
@@ -285,7 +247,7 @@ export class LibraryService {
       }
 
       let bestFuzzy: { id: string; title: string; score: number } | null = null;
-      for (const c of catalog.items) {
+      for (const c of catalogItems) {
         const score = titleSimilarity(norm.baseNormalized, c.normalized_title);
         if (score >= 0.78 && (!bestFuzzy || score > bestFuzzy.score)) {
           bestFuzzy = { id: c.id, title: c.title, score };

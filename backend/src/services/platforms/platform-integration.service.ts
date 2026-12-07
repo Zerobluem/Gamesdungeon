@@ -138,37 +138,45 @@ export class PlatformIntegrationService {
         lastSyncedAt: nowIso,
       });
 
-      // Best-effort achievement sync for top 5 most played Steam games
-      const topPlayedSteam = [...normalized]
-        .sort((a, b) => (b.playtimeMinutes ?? 0) - (a.playtimeMinutes ?? 0))
-        .slice(0, 5);
-      for (const item of topPlayedSteam) {
-        const canonical = await this.gameRepo.findByPlatformExternalId(
-          steamPlatform.id,
-          item.externalId
-        );
-        if (!canonical) continue;
-        const achRes = await this.steamApiClient.getPlayerAchievements(
-          linked.external_id,
-          item.externalId
-        );
-        for (const a of achRes.achievements.slice(0, 40)) {
-          const achId = await this.achievementRepo.upsertGameAchievement({
-            gameId: canonical.id,
-            externalAchievementId: a.externalId,
-            name: a.name,
-            description: a.description,
-            iconUrl: a.iconUrl,
-            globalPercentage: a.globalPercentage,
-          });
-          await this.achievementRepo.upsertUserAchievement({
-            userId,
-            gameId: canonical.id,
-            achievementId: achId,
-            unlocked: a.unlocked,
-            unlockedAt: a.unlockedAt,
-          });
+      // Best-effort achievement sync for the top 5 most played Steam games.
+      // A failure here must never fail the library import that already succeeded.
+      try {
+        const topPlayedSteam = [...normalized]
+          .sort((a, b) => (b.playtimeMinutes ?? 0) - (a.playtimeMinutes ?? 0))
+          .slice(0, 5);
+        for (const item of topPlayedSteam) {
+          const canonical = await this.gameRepo.findByPlatformExternalId(
+            steamPlatform.id,
+            item.externalId
+          );
+          if (!canonical) continue;
+          const achRes = await this.steamApiClient.getPlayerAchievements(
+            linked.external_id,
+            item.externalId
+          );
+          for (const a of achRes.achievements.slice(0, 40)) {
+            const achId = await this.achievementRepo.upsertGameAchievement({
+              gameId: canonical.id,
+              externalAchievementId: a.externalId,
+              name: a.name,
+              description: a.description,
+              iconUrl: a.iconUrl,
+              globalPercentage: a.globalPercentage,
+            });
+            await this.achievementRepo.upsertUserAchievement({
+              userId,
+              gameId: canonical.id,
+              achievementId: achId,
+              unlocked: a.unlocked,
+              unlockedAt: a.unlockedAt,
+            });
+          }
         }
+      } catch (err) {
+        console.warn(
+          '[GameVault] Steam achievement sync failed; the library import itself was successful.',
+          err
+        );
       }
 
       await this.syncHistoryRepo.completeLog(syncId, {

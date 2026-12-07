@@ -52,8 +52,7 @@ export class GameRepository {
   async listAllCatalog(
     options: { search?: string; genre?: string; limit: number; offset: number },
     db: DbClient = getDb()
-  ): Promise<{ items: GameRow[]; total: number }> {
-    const conditions: string[] = [];
+  ): Promise<{ items: GameRow[]; total: number }> {    const conditions: string[] = [];
     const params: unknown[] = [];
 
     if (options.search) {
@@ -75,6 +74,17 @@ export class GameRepository {
       [...params, options.limit, options.offset]
     );
     return { items, total: Number(countRow?.total ?? 0) };
+  }
+
+  /** Loads the complete catalog in bounded pages (used for import matching). */
+  async listEntireCatalog(db: DbClient = getDb()): Promise<GameRow[]> {
+    const pageSize = 500;
+    const all: GameRow[] = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await this.listAllCatalog({ limit: pageSize, offset }, db);
+      all.push(...page.items);
+      if (page.items.length < pageSize) return all;
+    }
   }
 
   async create(

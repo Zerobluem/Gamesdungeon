@@ -34,6 +34,18 @@ export interface UserLibraryJoinedRow {
   store_url: string | null;
 }
 
+export interface LibraryQueryOptions {
+  search?: string;
+  platform?: 'steam' | 'epic' | 'all';
+  genre?: string;
+  ownershipType?: string;
+  playedStatus?: 'all' | 'played' | 'unplayed';
+  sortBy?: 'title' | 'playtime' | 'recent' | 'added';
+  sortDir?: 'asc' | 'desc';
+  page: number;
+  pageSize: number;
+}
+
 export class LibraryRepository {
   async findOwnership(
     userId: string,
@@ -154,6 +166,165 @@ export class LibraryRepository {
        ORDER BY g.title ASC`,
       [userId]
     );
+  }
+
+  /**
+   * Applies filtering, sorting and pagination in SQL and returns only the
+   * page's game ids plus the total match count.
+   */
+  async queryUserLibraryGameIds(
+    userId: string,
+    options: LibraryQueryOptions,
+    db: DbClient = getDb()
+  ): Promise<{ gameIds: string[]; total: number }> {
+    const conditions: string[] = [];
+    const params: unknown[] = [userId];
+
+    if (options.search?.trim()) {
+      const term = options.search.trim().toLowerCase();
+      const like = `%${term}%`;
+      conditions.push(
+        "(LOWER(g.title) LIKE ? OR LOWER(COALESCE(g.developer, '')) LIKE ? OR COALESCE(g.genres, '') LIKE ?)"
+      );
+      params.push(like, like, `%${options.search.trim()}%`);
+    }
+
+    if (options.platform && options.platform !== 'all') {
+      conditions.push(
+        `EXISTS (SELECT 1 FROM user_games ugp
+                  INNER JOIN platforms pp ON pp.id = ugp.platform_id
+                  WHERE ugp.game_id = g.id AND ugp.user_id = ? AND pp.slug = ?)`
+      );
+      params.push(userId, options.platform);
+    }
+
+    if (options.genre?.trim()) {
+      conditions.push("COALESCE(g.genres, '') LIKE ?");
+      params.push(`%"${options.genre.trim()}"%`);
+    }
+
+    if (options.ownershipType && options.ownershipType !== 'all') {
+      conditions.push(
+        `EXISTS (SELECT 1 FROM user_games ugo
+                  WHERE ugo.game_id = g.id AND ugo.user_id = ? AND ugo.ownership_type = ?)`
+      );
+      params.push(userId, options.ownershipType);
+    }
+
+    if (options.playedStatus === 'played') {
+      conditions.push(
+        `EXISTS (SELECT 1 FROM user_games ugpl
+                  WHERE ugpl.game_id = g.id AND ugpl.user_id = ? AND COALESCE(ugpl.playtime_minutes, 0) > 0)`
+      );
+      params.push(userId);
+    } else if (options.playedStatus === 'unplayed') {
+      conditions.push(
+        `NOT EXISTS (SELECT 1 FROM user_games ugpl
+                      WHERE ugpl.game_id = g.id AND ugpl.user_id = ? AND COALESCE(ugpl.playtime_minutes, 0) > 0)`
+      );
+      params.push(userId);
+    }
+
+    const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const countRow = await db.queryOne<{ total: number }>(
+      `SELECT COUNT(DISTINCT g.id) AS total
+       FROM games g
+       INNER JOIN user_games ug ON ug.game_id = g.id AND ug.user_id = ?
+       ${whereClause}`,
+      params
+    );
+
+    const dir = options.sortDir === 'desc' ? 'DESC' : 'ASC';
+    let orderBy: string;
+    switch (options.sortBy) {
+      case 'playtime':
+        orderBy = `(CASE WHEN COUNT(ug.id) = SUM(CASE WHEN ug.playtime_minutes IS NULL THEN 1 ELSE 0 END)
+                         THEN -1 ELSE SUM(COALESCE(ug.playtime_minutes, 0)) END) ${dir}`;
+        break;
+      case 'recent':
+        orderBy = `SUM(COALESCE(ug.recent_playtime_minutes, 0)) ${dir}`;
+        break;
+      case 'added':
+        orderBy = `MAX(ug.imported_at) ${dir}`;
+        break;
+      default:
+        orderBy = `g.title ${dir}`;
+    }
+
+    const page = Math.max(options.page, 1);
+    const pageSize = Math.min(Math.max(options.pageSize, 1), 100);
+    const rows = await db.query<{ game_id: string }>(
+      `SELECT g.id AS game_id
+       FROM games g
+       INNER JOIN user_games ug ON ug.game_id = g.id AND ug.user_id = ?
+       ${whereClause}
+       GROUP BY g.id
+       ORDER BY ${orderBy}
+       LIMIT ? OFFSET ?`,
+      [...params, pageSize, (page - 1) * pageSize]
+    );
+
+    return { gameIds: rows.map((r) => r.game_id), total: Number(countRow?.total ?? 0) };
+  }
+
+  async getUserLibraryRowsForGames(
+    userId: string,
+    gameIds: string[],
+    db: DbClient = getDb()
+  ): Promise<UserLibraryJoinedRow[]> {
+    if (gameIds.length === 0) return [];
+    const placeholders = gameIds.map(() => '?').join(',');
+    return db.query<UserLibraryJoinedRow>(
+      `SELECT
+         ug.id AS user_game_id,
+         ug.user_id,
+         ug.game_id,
+         ug.platform_id,
+         p.name AS platform_name,
+         p.slug AS platform_slug,
+         ug.ownership_type,
+         ug.playtime_minutes,
+         ug.recent_playtime_minutes,
+         ug.installation_status,
+         ug.purchase_price,
+         ug.purchase_currency,
+         ug.acquired_at,
+         ug.imported_at,
+         ug.updated_at,
+         g.title,
+         g.normalized_title,
+         g.edition_tag,
+         g.description,
+         g.cover_image,
+         g.background_image,
+         g.release_date,
+         g.developer,
+         g.publisher,
+         g.genres,
+         g.metacritic_score,
+         g.metadata_source,
+         gpi.external_game_id,
+         gpi.store_url
+       FROM user_games ug
+       INNER JOIN games g ON g.id = ug.game_id
+       INNER JOIN platforms p ON p.id = ug.platform_id
+       LEFT JOIN game_platform_ids gpi ON gpi.game_id = ug.game_id AND gpi.platform_id = ug.platform_id
+       WHERE ug.user_id = ? AND ug.game_id IN (${placeholders})
+       ORDER BY g.title ASC, p.id ASC`,
+      [userId, ...gameIds]
+    );
+  }
+
+  async getGenreJsonForUser(userId: string, db: DbClient = getDb()): Promise<string[]> {
+    const rows = await db.query<{ genres: string | null }>(
+      `SELECT g.genres
+       FROM games g
+       INNER JOIN user_games ug ON ug.game_id = g.id
+       WHERE ug.user_id = ? AND g.genres IS NOT NULL`,
+      [userId]
+    );
+    return rows.map((r) => r.genres).filter((genres): genres is string => Boolean(genres));
   }
 
   async getUserRowsForGame(
