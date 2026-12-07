@@ -393,10 +393,16 @@ async function runMysqlMigrations(pool: Pool) {
     for (const file of files) {
       if (applied.has(file)) continue;
       const content = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8');
-      const statements = content
+      // Strip comment lines first: a leading comment used to make the whole
+      // first statement look like a comment and get skipped.
+      const withoutComments = content
+        .split('\n')
+        .filter((line) => !line.trim().startsWith('--'))
+        .join('\n');
+      const statements = withoutComments
         .split(/;\s*\n/)
         .map((s) => s.trim())
-        .filter((s) => s && !s.startsWith('--') && !/^CREATE DATABASE/i.test(s) && !/^USE /i.test(s));
+        .filter((s) => s && !/^CREATE DATABASE/i.test(s) && !/^USE /i.test(s));
       for (const stmt of statements) {
         await conn.query(stmt);
       }
@@ -441,6 +447,13 @@ export async function initDatabase(options?: { memoryOnly?: boolean }): Promise<
         waitForConnections: true,
         connectionLimit: 10,
         namedPlaceholders: false,
+        connectTimeout: 10000,
+        // MySQL 8 defaults to caching_sha2_password. Over plain TCP this needs
+        // either TLS or explicit public-key retrieval; both are opt-in.
+        allowPublicKeyRetrieval: env.DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL,
+        ...(env.DATABASE_SSL
+          ? { ssl: { rejectUnauthorized: env.DATABASE_SSL_REJECT_UNAUTHORIZED } }
+          : {}),
       });
       await mysqlPool.query('SELECT 1');
       await runMysqlMigrations(mysqlPool);

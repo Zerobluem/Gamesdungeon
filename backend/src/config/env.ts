@@ -38,6 +38,10 @@ export const env = {
   DATABASE_NAME: process.env.DATABASE_NAME?.trim() || 'gamevault',
   DATABASE_USER: process.env.DATABASE_USER?.trim() || '',
   DATABASE_PASSWORD: process.env.DATABASE_PASSWORD || '',
+  DATABASE_SSL: process.env.DATABASE_SSL === 'true',
+  DATABASE_SSL_REJECT_UNAUTHORIZED: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
+  DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL:
+    process.env.DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
 
   JWT_SECRET: resolveJwtSecret(),
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN?.trim() || '7d',
