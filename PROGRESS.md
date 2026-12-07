@@ -74,10 +74,22 @@ npm run build          # Angular production build + backend typecheck
 - **Verification:** backend typecheck ✅; 20/20 tests across 6 files ✅
 - **Remaining:** pricing/deal refresh and valuation network calls move to the pricing phase; achievements still sync only for the top 5 Steam games (UI work in Phase 4).
 
-## Phase 4 — Feature completion ⏳ NEXT
+## Phase 4 — Feature completion ✅ COMPLETE
 - **Branch:** `feat/feature-completion`
+- **Commit:** `00058c7` feat: complete achievements, password change, search and UX gaps
+- **Changes**
+  - Achievements overview API (`GET /api/achievements`) and Angular achievements page, plus sidebar route.
+  - Password change (`PUT /api/users/me/password`) with current-password verification and a settings form.
+  - Duplicate merge now migrates achievement definitions/unlocks as well as wishlist rows.
+  - Topbar shows RAWG external search results and can add them to the wishlist.
+  - Library sorting supports "recently added" and an explicit direction control.
+  - Wishlist target-price edits are debounced (600 ms) and all wishlist mutations report errors.
+  - Error banners added to library, game detail, duplicates, platforms, analytics and profile.
+  - Material icon font fixed (was loading the Round family that `mat-icon` never uses).
+- **Verification:** backend typecheck ✅; 21/21 tests ✅; frontend typecheck ✅; Angular production build ✅
+- **Remaining:** public-profile visibility is still not exposed as a route; per-user price alerts UI is deferred to the pricing phase.
 
-## Phase 5 — Pricing engine ⏳ PENDING
+## Phase 5 — Pricing engine ⏳ NEXT
 - **Branch:** `feat/pricing-engine`
 
 ## Phase 6 — CI & quality gates ⏳ PENDING
