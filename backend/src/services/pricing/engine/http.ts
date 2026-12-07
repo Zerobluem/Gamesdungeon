@@ -2,6 +2,7 @@ import axios from 'axios';
 
 export interface HttpGetConfig {
   params?: Record<string, unknown>;
+  headers?: Record<string, string>;
   timeout?: number;
 }
 

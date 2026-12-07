@@ -1,4 +1,5 @@
 import { env } from '../../../../config/env.js';
+import { USER_AGENT } from '../../../../config/constants.js';
 import { RequestThrottler } from '../../../../utils/throttle.js';
 import { axiosGet, describeHttpError, HttpGet, withProviderRetry } from '../http.js';
 import { scoreTitleMatch } from '../match-confidence.js';
@@ -49,6 +50,7 @@ export class EgdataProvider implements PricingProvider {
           this.httpGet(`${this.baseUrl}/search/v2/search`, {
             params: { title: game.title, country: region, limit: 10 },
             timeout: 10000,
+            headers: { 'User-Agent': USER_AGENT },
           })
         )
       );

@@ -1,4 +1,5 @@
 import { env } from '../../../../config/env.js';
+import { USER_AGENT } from '../../../../config/constants.js';
 import { RequestThrottler } from '../../../../utils/throttle.js';
 import {
   axiosGet,
@@ -62,6 +63,7 @@ export class ItadProvider implements PricingProvider {
         this.throttler.schedule(() =>
           this.httpGet(`${this.baseUrl}/games/search/v1`, {
             params: { title: game.title, results: 5, key: this.apiKey },
+            headers: { 'User-Agent': USER_AGENT },
             timeout: 10000,
           })
         )
@@ -103,6 +105,7 @@ export class ItadProvider implements PricingProvider {
         this.throttler.schedule(() =>
           this.httpPost(`${this.baseUrl}/games/prices/v3`, [best!.id], {
             params: { country: region, key: this.apiKey },
+            headers: { 'User-Agent': USER_AGENT },
             timeout: 12000,
           })
         )

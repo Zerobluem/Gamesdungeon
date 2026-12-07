@@ -186,4 +186,40 @@ describe('CheapShark provider', () => {
     expect(result.quotes).toHaveLength(1);
     expect(result.quotes[0].provider).toBe('cheapshark');
   });
+
+  it('prefers a confident match over a cheaper wrong title in the same store', async () => {
+    const hades = {
+      id: 'hades-1',
+      title: 'Hades',
+      normalizedTitle: 'hades',
+      editionTag: null,
+      externalIds: [],
+    };
+    const fakeClient = {
+      findDealsByTitle: async () => [
+        {
+          title: 'The Road to Hades',
+          store: 'Steam',
+          currentPrice: 0.99,
+          originalPrice: 0.99,
+          discountPercentage: 0,
+          priceUrl: '',
+        },
+        {
+          title: 'Hades',
+          store: 'Steam',
+          currentPrice: 24.99,
+          originalPrice: 24.99,
+          discountPercentage: 0,
+          priceUrl: '',
+        },
+      ],
+    } as unknown as CheapSharkClient;
+
+    const provider = new CheapSharkProvider(fakeClient, 0.8);
+    const result = await provider.lookup(hades, 'US');
+    expect(result.status).toBe('ok');
+    expect(result.quotes).toHaveLength(1);
+    expect(result.quotes[0].currentPrice).toBe(24.99);
+  });
 });

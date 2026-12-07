@@ -42,7 +42,16 @@ export class CheapSharkProvider implements PricingProvider {
         };
       }
 
-      const quotes: PriceQuote[] = accepted.map(({ deal, score, method }) => ({
+      // One quote per store, cheapest among the confident matches.
+      const byStore = new Map<string, (typeof accepted)[number]>();
+      for (const entry of accepted) {
+        const existing = byStore.get(entry.deal.store);
+        if (!existing || entry.deal.currentPrice < existing.deal.currentPrice) {
+          byStore.set(entry.deal.store, entry);
+        }
+      }
+
+      const quotes: PriceQuote[] = [...byStore.values()].map(({ deal, score, method }) => ({
         provider: 'cheapshark',
         store: deal.store,
         region,

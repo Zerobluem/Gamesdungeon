@@ -307,6 +307,27 @@ describe.skipIf(!shouldRun)('MySQL 8 end-to-end verification', () => {
   });
 
   it('keeps sessions and data across a database restart', async () => {
+    // Leave a queued job behind to prove the queue survives the restart.
+    const queuedGame = await new GameCatalogService().resolveOrCreateCanonicalGame(
+      {
+        externalId: 'restart-queue-1',
+        title: 'Restart Queue Game',
+        platform: 'epic',
+        playtimeMinutes: 0,
+        ownershipType: 'purchased',
+      },
+      2
+    );
+    await new LibraryRepository().upsertOwnership({
+      userId,
+      gameId: queuedGame.id,
+      platformId: 2,
+      ownershipType: 'purchased',
+      playtimeMinutes: 0,
+    });
+    const engine = new PricingEngineService();
+    await engine.enqueueGames([queuedGame.id]);
+
     const before = await agent.get('/api/library');
     expect(before.status).toBe(200);
     const totalBefore = before.body.data.total;
@@ -319,5 +340,11 @@ describe.skipIf(!shouldRun)('MySQL 8 end-to-end verification', () => {
     const after = await agent.get('/api/library');
     expect(after.status).toBe(200);
     expect(after.body.data.total).toBe(totalBefore);
+
+    const pending = await getDb().queryOne<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM price_enrichment_queue WHERE game_id = ? AND status = 'pending'",
+      [queuedGame.id]
+    );
+    expect(Number(pending?.count)).toBe(1);
   });
 });

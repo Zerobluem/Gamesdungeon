@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { USER_AGENT } from '../../config/constants.js';
 import { env } from '../../config/env.js';
 import { RequestThrottler } from '../../utils/throttle.js';
 
@@ -33,33 +34,24 @@ export class CheapSharkClient {
           pageSize: 8,
           exact: 0,
         },
+        headers: { 'User-Agent': USER_AGENT },
         timeout: 8000,
       })
     );
 
     if (!Array.isArray(res.data)) return [];
 
-    const lowerTarget = title.trim().toLowerCase();
-    const filtered = (res.data as Array<Record<string, unknown>>).filter((d) => {
-      const dealTitle = String(d.title || '').toLowerCase();
-      return dealTitle === lowerTarget || dealTitle.includes(lowerTarget);
-    });
-
-    const sourceList =
-      filtered.length > 0 ? filtered : (res.data as Array<Record<string, unknown>>).slice(0, 2);
-
-    const dedupByStore = new Map<string, CheapSharkDealResult>();
-    for (const item of sourceList) {
-      const storeId = String(item.storeID || '1');
-      const storeName = STORE_NAMES[storeId] || `Store #${storeId}`;
-      const salePrice = Number(item.salePrice ?? 0);
-      const normalPrice = Number(item.normalPrice ?? salePrice);
-      const savings = Math.round(Number(item.savings ?? 0));
-      const dealId = String(item.dealID || '');
-
-      const existing = dedupByStore.get(storeName);
-      if (!existing || salePrice < existing.currentPrice) {
-        dedupByStore.set(storeName, {
+    // Return every candidate: the provider scores titles and rejects
+    // ambiguous matches, so no deal may be discarded here by store.
+    return (res.data as Array<Record<string, unknown>>)
+      .map((item) => {
+        const storeId = String(item.storeID || '1');
+        const storeName = STORE_NAMES[storeId] || `Store #${storeId}`;
+        const salePrice = Number(item.salePrice ?? 0);
+        const normalPrice = Number(item.normalPrice ?? salePrice);
+        const savings = Math.round(Number(item.savings ?? 0));
+        const dealId = String(item.dealID || '');
+        return {
           title: String(item.title || ''),
           store: storeName,
           currentPrice: Number(salePrice.toFixed(2)),
@@ -68,10 +60,8 @@ export class CheapSharkClient {
           priceUrl: dealId
             ? `https://www.cheapshark.com/redirect?dealID=${encodeURIComponent(dealId)}`
             : 'https://www.cheapshark.com/',
-        });
-      }
-    }
-
-    return [...dedupByStore.values()];
+        };
+      })
+      .filter((deal) => deal.title);
   }
 }
