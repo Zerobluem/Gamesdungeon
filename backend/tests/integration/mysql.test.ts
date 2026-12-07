@@ -235,6 +235,23 @@ describe.skipIf(!shouldRun)('MySQL 8 end-to-end verification', () => {
     expect(overview.status).toBe(200);
     expect(overview.body.data.totalUniqueGames).toBe(1);
     expect(overview.body.data.totalPlaytimeMinutes).toBe(120);
+
+    // A never-played game exercises the backlog sort where MySQL returns
+    // DATE/TIMESTAMP columns as Date objects.
+    const backlogGame = await agent.post('/api/library/manual').set(csrfHeader).send({
+      title: 'Backlog Game',
+      platform: 'epic',
+      ownershipType: 'purchased',
+      playtimeMinutes: 0,
+    });
+    expect(backlogGame.status).toBe(201);
+
+    for (const endpoint of ['overview', 'playtime', 'genres', 'platforms', 'backlog']) {
+      const res = await agent.get(`/api/analytics/${endpoint}`);
+      expect(res.status, `analytics/${endpoint}`).toBe(200);
+    }
+    const backlog = await agent.get('/api/analytics/backlog');
+    expect(backlog.body.data.oldestUnplayedGames.length).toBeGreaterThanOrEqual(1);
   });
 
   it('merges duplicates through the MySQL-backed transaction', async () => {
