@@ -42,6 +42,9 @@ export const env = {
   DATABASE_SSL_REJECT_UNAUTHORIZED: process.env.DATABASE_SSL_REJECT_UNAUTHORIZED !== 'false',
   DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL:
     process.env.DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL === 'true',
+  // When true, a MySQL connection failure aborts startup instead of falling
+  // back to the embedded database (used by the production Docker stack).
+  DATABASE_REQUIRED: process.env.DATABASE_REQUIRED === 'true',
 
   JWT_SECRET: resolveJwtSecret(),
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN?.trim() || '7d',

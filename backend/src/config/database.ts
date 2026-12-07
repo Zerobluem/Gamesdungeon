@@ -462,14 +462,20 @@ export async function initDatabase(options?: { memoryOnly?: boolean }): Promise<
       console.log(`[GameVault DB] Connected to MySQL 8 at ${env.DATABASE_HOST}:${env.DATABASE_PORT}/${env.DATABASE_NAME}`);
       return createMysqlClient(mysqlPool);
     } catch (err) {
-      console.warn(
-        '[GameVault DB] MySQL 8 connection failed, falling back to embedded SQL persistence:',
-        err instanceof Error ? err.message : String(err)
-      );
+      const message = err instanceof Error ? err.message : String(err);
       if (mysqlPool) {
         await mysqlPool.end().catch(() => {});
         mysqlPool = null;
       }
+      if (env.DATABASE_REQUIRED) {
+        throw new Error(
+          `[GameVault DB] MySQL is required (DATABASE_REQUIRED=true) but the connection failed: ${message}`
+        );
+      }
+      console.warn(
+        '[GameVault DB] MySQL 8 connection failed, falling back to embedded SQL persistence:',
+        message
+      );
     }
   }
 

@@ -4,23 +4,27 @@ services:
     container_name: gamevault-mysql
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: gamevault
-      MYSQL_USER: gamevault_user
-      MYSQL_PASSWORD: gamevault_password
-      MYSQL_ROOT_PASSWORD: root_password
-    ports:
-      - "3306:3306"
+      MYSQL_DATABASE: ${DATABASE_NAME:-gamevault}
+      MYSQL_USER: ${DATABASE_USER:-gamevault}
+      MYSQL_PASSWORD: ${DATABASE_PASSWORD:?DATABASE_PASSWORD must be set in .env}
+      MYSQL_ROOT_PASSWORD: ${DATABASE_ROOT_PASSWORD:?DATABASE_ROOT_PASSWORD must be set in .env}
     volumes:
       - gamevault_mysql_data:/var/lib/mysql
+    networks:
+      - gamevault
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      test:
+        ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -u root -p"$$MYSQL_ROOT_PASSWORD" --silent']
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 20s
 
-  app:
-    build: .
-    container_name: gamevault-app
+  backend:
+    build:
+      context: .
+      target: backend
+    container_name: gamevault-backend
     restart: unless-stopped
     depends_on:
       mysql:
@@ -28,24 +32,62 @@ services:
     environment:
       PORT: 4000
       NODE_ENV: production
-      APP_URL: http://localhost:4000
-      FRONTEND_URL: http://localhost:4000
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      CORS_EXTRA_ORIGINS: ${CORS_EXTRA_ORIGINS:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
       DATABASE_HOST: mysql
       DATABASE_PORT: 3306
-      DATABASE_NAME: gamevault
-      DATABASE_USER: gamevault_user
-      DATABASE_PASSWORD: gamevault_password
-      # Local compose talks plain TCP; MySQL 8 uses caching_sha2_password.
-      # Use TLS (DATABASE_SSL) instead when the network is not trusted.
-      DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL: "true"
-      JWT_SECRET: change-me-before-deploying
-      # Local compose runs over plain HTTP; set to true behind HTTPS.
-      COOKIE_SECURE: "false"
+      DATABASE_NAME: ${DATABASE_NAME:-gamevault}
+      DATABASE_USER: ${DATABASE_USER:-gamevault}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?DATABASE_PASSWORD must be set in .env}
+      DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL: ${DATABASE_ALLOW_PUBLIC_KEY_RETRIEVAL:-true}
+      # Never silently fall back to the embedded database in this deployment.
+      DATABASE_REQUIRED: 'true'
+      STEAM_API_KEY: ${STEAM_API_KEY:-}
+      RAWG_API_KEY: ${RAWG_API_KEY:-}
+      ITAD_API_KEY: ${ITAD_API_KEY:-}
+      EGDATA_API_BASE_URL: ${EGDATA_API_BASE_URL:-https://api.egdata.app}
+      PRICING_REGION: ${PRICING_REGION:-US}
+      PRICING_MIN_CONFIDENCE: ${PRICING_MIN_CONFIDENCE:-0.8}
     ports:
       - "4000:4000"
     volumes:
-      # Only used if MySQL is unreachable and the embedded fallback engages.
       - gamevault_app_data:/app/.data
+    networks:
+      - gamevault
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O - http://127.0.0.1:4000/api/health || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  frontend:
+    build:
+      context: .
+      target: frontend
+    container_name: gamevault-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    networks:
+      - gamevault
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O - http://127.0.0.1/healthz || exit 1']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  gamevault:
+    driver: bridge
 
 volumes:
   gamevault_mysql_data:

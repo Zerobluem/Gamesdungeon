@@ -51,15 +51,22 @@ npm run build
 npm start        # http://localhost:4000
 ```
 
-Docker (API + SPA + MySQL 8):
+Docker (frontend + API + MySQL 8):
 
 ```bash
-docker compose up --build -d
+cp .env.example .env      # then fill in JWT_SECRET, DATABASE_PASSWORD, DATABASE_ROOT_PASSWORD
+docker compose up -d --build
 ```
 
-The application container runs the compiled Express server (`backend/dist`), serves the Angular
-bundle, and applies MySQL migrations itself (with a migration ledger) on startup. Change the
-default `JWT_SECRET` and database passwords in `docker-compose.yml` before deploying.
+- **GameVault UI:** http://localhost:8080 (nginx serves the Angular build and proxies `/api` to the backend)
+- **API:** http://localhost:4000/api (direct) or http://localhost:8080/api (through the frontend origin)
+- **MySQL:** reachable only on the internal Docker network; data lives in the `gamevault_mysql_data` volume.
+
+The backend runs the compiled Express server, applies MySQL migrations itself (with a migration
+ledger) on startup, and is configured with `DATABASE_REQUIRED=true` so it never silently falls back
+to embedded storage in this deployment. Stop with `docker compose down` (add `-v` only if you intend
+to delete the database), inspect with `docker compose logs -f`, and rebuild with
+`docker compose up -d --build`. Change the generated secrets in `.env` before exposing the app.
 
 ## Testing
 

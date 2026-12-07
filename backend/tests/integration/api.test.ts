@@ -2,6 +2,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { closeDatabase, initDatabase } from '../../src/config/database.js';
+import { env } from '../../src/config/env.js';
 
 describe('GameVault REST API Integration', () => {
   const app = createApp();
@@ -162,7 +163,7 @@ describe('GameVault REST API Integration', () => {
     const badCallback = await request(app).get('/api/auth/steam/callback?state=invalid');
     expect(badCallback.status).toBe(400);
     // The popup bridge must target the configured frontend origin, never '*'.
-    expect(badCallback.text).toContain('http://localhost:4200');
+    expect(badCallback.text).toContain(env.FRONTEND_URL);
     expect(badCallback.text).not.toContain("'*'");
   });
 
